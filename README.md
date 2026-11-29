@@ -1,26 +1,38 @@
 # Introduction to Machine Learning - DSAI 621
 
-## This Week: Week 6 (week of 11/23)
+## This Week: Week 7 (Mon 11/30 & Thu 12/3)
 
-**No quiz this week.**
+**Quiz 5 is Monday, 11/30.** It covers **GAMs and decision trees**.
 
-**Quiz 5 is next Monday, 11/30.** It covers **GAMs and decision trees only**. To prepare:
-- the [Quiz 5 practice problems](problem_sets/Quiz5_practice_problems.pdf) ([solutions](problem_sets/Quiz5_practice_problems_sol.pdf))
-- the notebooks [`notebooks/gams.ipynb`](notebooks/gams.ipynb) and [`notebooks/decision_trees.ipynb`](notebooks/decision_trees.ipynb)
-- the demos [Generalized Additive Models: Fitting Four Kinds of Term](https://robertclements.org/dsai621-intro-ml-f26/topics/gam-terms/) and [Decision Trees: Gini, Entropy and Error](https://robertclements.org/dsai621-intro-ml-f26/topics/decision-trees/)
+**Quiz 6 is next Monday, 12/7.** It covers **bagging and random forests**. To prepare:
+- the [Quiz 6 practice problems](problem_sets/Quiz6_practice_problems.pdf) ([solutions](problem_sets/Quiz6_practice_problems_sol.pdf))
+- the notebook [`notebooks/random_forests.ipynb`](notebooks/random_forests.ipynb)
+- the demo [Bagging and Random Forests](https://robertclements.org/dsai621-intro-ml-f26/topics/bagging/)
 
-**Topics:** Decision trees; introduction to bagging.
+**Topics:** Bagging and random forests.
 
-**Read:** ISL 8.1 and 8.2.1; ESL 9.2 and 8.7.
+**Read:** ISL 8.2.1–8.2.2; ESL 8.7 and 15.1–15.2.
 
 **Interactive demos:**
-- [Decision Trees: Gini, Entropy and Error](https://robertclements.org/dsai621-intro-ml-f26/topics/decision-trees/)
+- [Bagging and Random Forests](https://robertclements.org/dsai621-intro-ml-f26/topics/bagging/)
 - [All demos](https://robertclements.org/dsai621-intro-ml-f26/)
 
-**Notebook:** [`notebooks/decision_trees.ipynb`](notebooks/decision_trees.ipynb)
+**Notebook:** [`notebooks/random_forests.ipynb`](notebooks/random_forests.ipynb)
 
 <details>
 <summary>Past weeks</summary>
+
+### Week 6 (week of 11/23)
+
+**Topics:** Decision trees: fitting, impurity and pruning; introduction to bagging.
+
+**Read:** ISL 8.1 and 8.2.1; ESL 9.2 and 8.7.
+
+- Class notes, Day 1: [handwritten](notes/hand-written/ML_week_6_day_1.pdf) · [accessible HTML](notes/html/ML_week_6_day_1.html)
+- [Quiz 5 practice problems](problem_sets/Quiz5_practice_problems.pdf) ([solutions](problem_sets/Quiz5_practice_problems_sol.pdf))
+- Notebook: [`notebooks/decision_trees.ipynb`](notebooks/decision_trees.ipynb)
+- Interactive demo: [Decision Trees: Gini, Entropy and Error](https://robertclements.org/dsai621-intro-ml-f26/topics/decision-trees/)
+
 
 ### Week 5 (Mon 11/16 & Thu 11/19)
 
