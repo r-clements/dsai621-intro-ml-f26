@@ -1,8 +1,8 @@
-// Random forests on Example C.
+// Random forests.
 // y = x1 + x2 + x3 + noise, x1..x3 standard normal with correlation 0.8, x4, x5 pure noise,
 // n = 200, B = 100 trees. The fits were computed with scikit-learn (RandomForestRegressor with
 // max_features = m and min_samples_leaf = leaf size; DecisionTreeRegressor for the single tree)
-// on R = 100 simulated training sets, and are evaluated along the diagonal x1 = x2 = x3 = t,
+// on R = 150 simulated training sets, and are evaluated along the diagonal x1 = x2 = x3 = t,
 // x4 = x5 = 0, where the truth is 3t. rf_data.json (made by tools/rf_app_data.py) stores every
 // value multiplied by 100. Wrapped in a function so its names don't clash with app.js.
 

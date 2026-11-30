@@ -1,13 +1,13 @@
-// Bagging regression trees on Example B.
+// Bagging regression trees.
 // f(x) = sin(12(x + 0.2)) / (x + 0.2), x ~ U[0, 1], noise variance 1, n = 100.
 // Every tree is an actual fully grown CART regression tree (sklearn's DecisionTreeRegressor()
 // with its defaults: split until a node is pure or all its x values are equal, cutpoints halfway
 // between neighbouring x values, x <= cut goes left). Bagging averages B such trees, each grown on
-// a bootstrap sample. Bias and variance come from R = 200 simulated training sets.
+// a bootstrap sample. Bias and variance come from R = 150 simulated training sets.
 
 const N = 100;
 const SIGMA = 1;
-const R = 200;                 // simulated training sets for bias and variance
+const R = 150;                 // simulated training sets for bias and variance
 const R_SHOW = 30;             // fits drawn in the bottom plots
 const B_VALUES = [1, 2, 3, 5, 10, 20, 50, 100, 200];
 const B_MAX = B_VALUES[B_VALUES.length - 1];

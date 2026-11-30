@@ -78,13 +78,13 @@
   <!-- ==================== Part 1: bagging ==================== -->
   <h2 id="part1">Part 1. Bagging: averaging trees smooths the staircase</h2>
   <p id="instructions" class="instructions">
-    The data are Example B from the notes: n = 100 points with x uniform on [0, 1] and
+    Each training set has n = 100 points, with x uniform on [0, 1] and
     y = f(x) + noise, where f(x) = sin(12(x + 0.2)) / (x + 0.2) and the noise has variance 1.
     A fully grown regression tree fits a staircase that chases the noise. <strong>Bagging</strong>
     grows a fully grown tree on each of B bootstrap samples (n points drawn with replacement) and
     averages their predictions. Move the slider to average more trees. The top plot shows one
     training set: watch the staircase's jumps get smaller and the fit get smoother. The bottom plots
-    repeat the whole thing on 200 training sets and show 30 of them: watch the band of fits narrow
+    repeat the whole thing on 150 training sets and show 30 of them: watch the band of fits narrow
     (the variance roughly halves) while their average stays almost exactly on f (bias rises only
     slightly). With a single predictor there is nothing for a random forest to hide at a split, so
     here a random forest and bagging are the same thing; Part 2 uses five predictors.
@@ -93,7 +93,7 @@
   <p id="a11y-instructions" class="instructions a11y-instructions">
     Keyboard and screen reader users: Tab to the slider and use the arrow keys to step through
     B = 1, 2, 3, 5, 10, 20, 50, 100 and 200 trees (Home and End jump to 1 and 200). "Next training
-    set" shows another of the 200 training sets in the top plot. The squared bias and variance are
+    set" shows another of the 150 training sets in the top plot. The squared bias and variance are
     announced in the statistics line below the slider, they are also in the table at the end of
     Part 1, and each plot's description gives its numbers.
   </p>
@@ -106,7 +106,7 @@
     <button id="next" type="button" aria-label="Next training set, bagging" disabled>Next training set</button>
     <button id="reset" type="button" aria-label="Reset bagging" disabled>Reset</button>
   </div>
-  <p id="status" class="status" role="status">Simulating 200 training sets…</p>
+  <p id="status" class="status" role="status">Simulating 150 training sets…</p>
 
   <div id="stats" class="stats" aria-live="polite" aria-atomic="true">
     <span class="stat">B = <span id="s-b" class="stat-value">1</span></span>
@@ -126,11 +126,11 @@
     <div id="one"></div>
   </figure>
 
-  <h3 id="many-heading">Thirty of the 200 training sets</h3>
+  <h3 id="many-heading">Thirty of the 150 training sets</h3>
   <ul class="legend" aria-hidden="true">
     <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#111" stroke-width="2.5"/></svg>true f(x)</li>
     <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#1a5fb4" stroke-width="1" stroke-opacity="0.5"/></svg>one fit per training set (thin)</li>
-    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#c64600" stroke-width="2.5" stroke-dasharray="6 4"/></svg>average of all 200 fits (dashed)</li>
+    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#c64600" stroke-width="2.5" stroke-dasharray="6 4"/></svg>average of all 150 fits (dashed)</li>
   </ul>
   <div class="row">
     <figure>
@@ -151,9 +151,9 @@
     </tr></thead>
     <tbody id="rows"></tbody>
     <caption>
-      From 200 simulated training sets. Expected test MSE = 1 (the noise variance) + squared bias +
+      From 150 simulated training sets. Expected test MSE = 1 (the noise variance) + squared bias +
       variance. The squared bias is the squared gap between the average fit and f, minus the part of
-      that gap due to averaging only 200 fits (the variance divided by 200); without that
+      that gap due to averaging only 150 fits (the variance divided by 150); without that
       correction, a fully grown tree's tiny bias would be swamped by simulation noise.
     </caption>
   </table>
@@ -165,10 +165,10 @@
     overlapping samples and all split first on the strongest predictor. A <strong>random
     forest</strong> lets each split choose from only <strong>m</strong> of the p predictors, drawn
     at random, so the trees differ more and their average varies less. A larger <strong>minimum
-    leaf size</strong> stops each tree before it chases single points. The data are Example C from
-    the notes: y = x<sub>1</sub> + x<sub>2</sub> + x<sub>3</sub> + noise (variance 1), where
+    leaf size</strong> stops each tree before it chases single points. Each training set has n = 200 points with
+    y = x<sub>1</sub> + x<sub>2</sub> + x<sub>3</sub> + noise (variance 1), where
     x<sub>1</sub>, x<sub>2</sub>, x<sub>3</sub> are standard normal with correlation 0.8 and
-    x<sub>4</sub>, x<sub>5</sub> are pure noise, so p = 5, with n = 200 and B = 100 trees.
+    x<sub>4</sub>, x<sub>5</sub> are pure noise, so p = 5, and each forest averages B = 100 trees.
     Five predictors can't be drawn, so the plots show every fit along the diagonal
     x<sub>1</sub> = x<sub>2</sub> = x<sub>3</sub> = t (with x<sub>4</sub> = x<sub>5</sub> = 0), where
     most of the data lie and the truth is the line 3t. Start at m = 5 (bagging) and leaf size 1,
@@ -217,11 +217,11 @@
     <div id="rf-one"></div>
   </figure>
 
-  <h3 id="rf-many-heading">Thirty of the 100 training sets</h3>
+  <h3 id="rf-many-heading">Thirty of the 150 training sets</h3>
   <ul class="legend" aria-hidden="true">
     <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#111" stroke-width="2.5"/></svg>truth, 3t</li>
     <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#1a5fb4" stroke-width="1" stroke-opacity="0.5"/></svg>one fit per training set (thin)</li>
-    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#c64600" stroke-width="2.5" stroke-dasharray="6 4"/></svg>average of all 100 fits (dashed)</li>
+    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#c64600" stroke-width="2.5" stroke-dasharray="6 4"/></svg>average of all 150 fits (dashed)</li>
   </ul>
   <div class="row">
     <figure>
@@ -242,10 +242,10 @@
     </tr></thead>
     <tbody id="rf-rows"></tbody>
     <caption>
-      From 100 simulated training sets, fitted with scikit-learn and evaluated along the diagonal.
+      From 150 simulated training sets, fitted with scikit-learn and evaluated along the diagonal.
       Expected test MSE = 1 (the noise variance) + squared bias + variance. The squared bias is the
       squared gap between the average fit and 3t, minus the part of that gap due to averaging only
-      100 fits (the variance divided by 100).
+      150 fits (the variance divided by 150).
     </caption>
   </table>
 
