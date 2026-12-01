@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bagging and Random Forests — Week 7, Day 1 | DSAI 621</title>
+<meta name="description" content="Accessible class notes on bootstrapping, bagging (bootstrap aggregating) with large decision trees, bagged predictions for regression and classification, properties of bagging, the variance of an average of correlated trees, and random forests.">
+<style>
+  :root {
+    --ink: #1a1a1a;
+    --muted: #4a4a4a;
+    --rule: #c9c9c9;
+    --accent: #0b4f8a;
+    --accent-bg: #eef4fa;
+    --focus: #0b4f8a;
+    --pop: #a4262c;   /* population / true  — 5.9:1 on white */
+    --est: #5b2d8e;   /* estimate / fitted  — 8.5:1 on white */
+    --err: #8a5000;   /* errors / residuals — 5.1:1 on white */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #f2f2f2; --muted: #cfcfcf; --rule: #555;
+      --accent: #8ab8e0; --accent-bg: #182430; --focus: #8ab8e0;
+      --pop: #ff9f99; --est: #cbb0ff; --err: #f0b458;
+    }
+    body { background: #131313; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--ink);
+    background: #fff;
+  }
+  @media (prefers-color-scheme: dark) { body { background: #131313; } }
+  .wrap { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 5rem; }
+  a { color: var(--accent); }
+  a:focus-visible, summary:focus-visible, :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .skip {
+    position: absolute; left: -9999px; top: 0;
+    background: var(--accent); color: #fff;
+    padding: .75rem 1rem; z-index: 10; text-decoration: none;
+  }
+  .skip:focus { left: .5rem; top: .5rem; }
+  h1 { font-size: 1.85rem; line-height: 1.25; margin: 0 0 .25rem; }
+  h2 { font-size: 1.35rem; line-height: 1.3; margin: 2.5rem 0 .5rem;
+       padding-top: .75rem; border-top: 2px solid var(--rule); }
+  h3 { font-size: 1.1rem; margin: 1.75rem 0 .4rem; }
+  p, li { max-width: 42rem; }
+  .lede { color: var(--muted); margin-top: 0; }
+  nav.toc {
+    background: var(--accent-bg); border: 1px solid var(--rule);
+    border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0;
+  }
+  nav.toc h2 { font-size: 1.05rem; margin: 0 0 .5rem; border: 0; padding: 0; }
+  nav.toc ol { margin: 0; padding-left: 1.25rem; }
+  nav.toc li { margin: .3rem 0; }
+  nav.toc a { display: inline-block; min-height: 24px; padding: 2px 0; }
+  table { border-collapse: collapse; margin: 1rem 0; width: 100%; }
+  caption { text-align: left; font-weight: 600; padding-bottom: .5rem; }
+  th, td { border: 1px solid var(--rule); padding: .5rem .7rem; text-align: left; }
+  thead th { background: var(--accent-bg); }
+  figure { margin: 1.5rem 0; }
+  figcaption { font-size: .95rem; color: var(--muted); margin-top: .5rem; }
+  svg { max-width: 100%; height: auto; display: block; }
+  details {
+    border: 1px solid var(--rule); border-radius: 6px;
+    padding: .5rem .85rem; margin: .75rem 0; background: var(--accent-bg);
+  }
+  summary { cursor: pointer; font-weight: 600; min-height: 24px; padding: .25rem 0; }
+  details[open] summary { margin-bottom: .5rem; }
+  math { font-size: 1.15em; }
+  math[display="block"] { margin: 1rem 0; overflow-x: auto; overflow-y: hidden; }
+  .eq { margin: 1.25rem 0; }
+  .note {
+    border-left: 4px solid var(--accent); background: var(--accent-bg);
+    padding: .75rem 1rem; margin: 1.25rem 0; border-radius: 0 6px 6px 0;
+  }
+  .note > :first-child { margin-top: 0; }
+  .note > :last-child { margin-bottom: 0; }
+  .tag {
+    display: inline-block; font-size: .8rem; font-weight: 700;
+    letter-spacing: .02em; text-transform: uppercase;
+    border: 1px solid currentColor; border-radius: 4px;
+    padding: 0 .4em; white-space: nowrap;
+  }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 2px solid var(--rule);
+           color: var(--muted); font-size: .95rem; }
+  ol.steps { padding-left: 1.4rem; }
+  ol.steps > li { margin: .75rem 0; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+
+<div class="wrap">
+<header>
+  <p class="lede"><strong>DSAI 621 — Intro to Machine Learning</strong> · Fall 2026 · Week 7, Day 1</p>
+  <h1>Bagging and Random Forests</h1>
+  <p class="lede">Accessible transcription of the handwritten class notes. All equations are marked up in MathML so they can be read by a screen reader, magnified, or rendered in braille. All figures have text descriptions. Annotations written in a second pen colour in the original are reproduced here as labelled callouts, so none of their meaning depends on colour. A few short callouts marked <strong>Commentary</strong> were added in this transcription; they are not in the handwritten notes.</p>
+</header>
+
+<nav class="toc" aria-labelledby="toc-h">
+  <h2 id="toc-h">On this page</h2>
+  <ol>
+    <li><a href="#announcements">Announcements</a></li>
+    <li><a href="#agenda">Agenda</a></li>
+    <li><a href="#bagging">1. Bagging</a></li>
+    <li><a href="#bootstrap">1.1 Bootstrapping</a></li>
+    <li><a href="#aggregating">1.2 Bootstrap aggregating</a></li>
+    <li><a href="#predictions">1.3 Predictions</a></li>
+    <li><a href="#properties">1.4 Properties</a></li>
+    <li><a href="#correlation">1.5 Correlation</a></li>
+    <li><a href="#rf">2. Random forests</a></li>
+    <li><a href="#rf-algorithm">2.1 Algorithm</a></li>
+  </ol>
+</nav>
+
+<main id="main">
+
+<h2 id="announcements">Announcements</h2>
+<ul>
+  <li>Thursday: 30-minute late start</li>
+  <li><strong>Quiz 6:</strong> bagging and RF</li>
+  <li><strong>Quiz 7</strong> (optional): boosting</li>
+</ul>
+
+<h2 id="agenda">Agenda</h2>
+<ul>
+  <li>Bagging</li>
+  <li>RF</li>
+</ul>
+
+<h2 id="bagging">1. Bagging</h2>
+
+<h3 id="bootstrap">1.1 Bootstrapping</h3>
+
+<div class="eq">
+<math display="block" alttext="Training set bold Z equals the 8 by 2 matrix with columns y and x; rows: 1, 1; 1, 2; 1, 3; 1, 4; 0, 5; 0, 6; 0, 7; 0, 8">
+  <mrow><mtext>Training set </mtext><mi mathvariant="bold">Z</mi><mo>=</mo>
+  <mrow><mo>(</mo><mtable>
+    <mtr><mtd><mi>y</mi></mtd><mtd><mi>x</mi></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>1</mn></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>3</mn></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>4</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>5</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>6</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>7</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>8</mn></mtd></mtr>
+  </mtable><mo>)</mo></mrow></mrow>
+</math>
+</div>
+
+<p>We only have 1 <math alttext="bold Z"><mi mathvariant="bold">Z</mi></math>. It’s too hard to collect another.</p>
+
+<p><strong>Solution:</strong> take bootstrap samples, i.e. sample <math alttext="n"><mi>n</mi></math> rows from <math alttext="bold Z"><mi mathvariant="bold">Z</mi></math>, <strong>with replacement</strong>.</p>
+
+<div class="eq">
+<math display="block" alttext="Bootstrap sample bold Z star 1 has rows 1, 1; 0, 5; 0, 7; 1, 3; 1, 1; 0, 6; 0, 7; 1, 2. Bootstrap sample bold Z star 2 has rows 0, 8; 0, 6; 1, 3; 1, 4; 0, 6; 1, 1; 1, 1; 0, 6; and so on">
+  <mrow><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mn>1</mn></mrow></msup><mo>=</mo>
+  <mrow><mo>(</mo><mtable>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>5</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>7</mn></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mn>3</mn></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>6</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>7</mn></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr>
+  </mtable><mo>)</mo></mrow><mo>,</mo><mspace width="1.5em"></mspace>
+  <msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mn>2</mn></mrow></msup><mo>=</mo>
+  <mrow><mo>(</mo><mtable>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>8</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>6</mn></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>3</mn></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mn>4</mn></mtd></mtr>
+    <mtr><mtd><mn>0</mn></mtd><mtd><mn>6</mn></mtd></mtr><mtr><mtd><mn>1</mn></mtd><mtd><mn>1</mn></mtd></mtr>
+    <mtr><mtd><mn>1</mn></mtd><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>6</mn></mtd></mtr>
+  </mtable><mo>)</mo></mrow><mo>,</mo><mspace width="0.5em"></mspace><mo>…</mo></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> The repeated rows are highlighted: in <math alttext="bold Z star 1"><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mn>1</mn></mrow></msup></math>, (1, 1) and (0, 7) each appear twice; in <math alttext="bold Z star 2"><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mn>2</mn></mrow></msup></math>, (0, 6) appears three times and (1, 1) twice.</p>
+</div>
+
+<p>Each <math alttext="bold Z star b"><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mi>b</mi></mrow></msup></math> is a potential new training set. Expected percentage of distinct rows <math alttext="approximately 63 percent"><mrow><mo>≈</mo><mn>63</mn><mo>%</mo></mrow></math>.</p>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> A given row is left out of all <math alttext="n"><mi>n</mi></math> draws with probability <math alttext="1 minus 1 over n, to the n"><msup><mrow><mo>(</mo><mn>1</mn><mo>−</mo><mn>1</mn><mo>/</mo><mi>n</mi><mo>)</mo></mrow><mi>n</mi></msup></math>, which tends to <math alttext="1 over e, about .37"><mrow><mn>1</mn><mo>/</mo><mi>e</mi><mo>≈</mo><mn>.37</mn></mrow></math>. So about <math alttext="1 minus 1 over e, about 63 percent"><mrow><mn>1</mn><mo>−</mo><mn>1</mn><mo>/</mo><mi>e</mi><mo>≈</mo><mn>63</mn><mo>%</mo></mrow></math> of the rows appear (ISL 5.2).</p>
+</div>
+
+<h3 id="aggregating">1.2 Bootstrap aggregating (bagging) (Breiman, 1996)</h3>
+
+<ul>
+  <li>For <math alttext="b equals 1 through B"><mrow><mi>b</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>B</mi></mrow></math>, draw a bootstrap sample <math alttext="bold Z star b"><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mi>b</mi></mrow></msup></math>,
+    <ul><li>fit a model <math alttext="f hat star b of x"><mrow><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math> to <math alttext="bold Z star b"><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mi>b</mi></mrow></msup></math>.</li></ul>
+  </li>
+  <li>Average:</li>
+</ul>
+
+<div class="eq">
+<math display="block" alttext="f hat sub bag of x equals 1 over B times the sum from b equals 1 to B of f hat star b of x">
+  <mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> Average prediction from <math alttext="B"><mi>B</mi></math> models.</p>
+</div>
+
+<p><strong>What is <math alttext="f hat star b of x"><mrow><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>? Use large decision trees!!</strong></p>
+
+<figure>
+<svg viewBox="0 0 480 205" role="img" aria-labelledby="fig1-t fig1-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig1-t">Three large decision trees grown on three bootstrap samples, each with the path one point follows from root to leaf highlighted</title>
+  <desc id="fig1-d">Three trees side by side, labelled f hat star 1, f hat star 2 and f hat star 3. They have different shapes and depths, because each was grown on a different bootstrap sample. In each tree a thicker line traces the path from the root down to one leaf, which is circled: the leaf a new point x would land in.</desc>
+  <text x="80.0" y="20.0" font-size="16" fill="currentColor" text-anchor="middle">f̂<tspan baseline-shift="super" font-size="11">*1</tspan></text><line x1="80" y1="40" x2="55" y2="75" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="80" y1="40" x2="100" y2="78" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="55" y1="75" x2="30" y2="110" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="55" y1="75" x2="65" y2="112" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="100" y1="78" x2="90" y2="115" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="100" y1="78" x2="120" y2="112" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="30" y1="110" x2="15" y2="145" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="30" y1="110" x2="42" y2="140" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="120" y1="112" x2="110" y2="148" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="120" y1="112" x2="132" y2="148" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="80" cy="40" r="4" fill="currentColor"/><circle cx="55" cy="75" r="4" fill="currentColor"/><circle cx="100" cy="78" r="4" fill="currentColor"/><circle cx="30" cy="110" r="4" fill="currentColor"/><circle cx="65" cy="112" r="3.5" fill="currentColor"/><circle cx="90" cy="115" r="8" fill="none" stroke="var(--pop)" stroke-width="2.5"/><circle cx="90" cy="115" r="3.5" fill="currentColor"/><circle cx="120" cy="112" r="4" fill="currentColor"/><circle cx="15" cy="145" r="3.5" fill="currentColor"/><circle cx="42" cy="140" r="3.5" fill="currentColor"/><circle cx="110" cy="148" r="3.5" fill="currentColor"/><circle cx="132" cy="148" r="3.5" fill="currentColor"/><text x="240.0" y="20.0" font-size="16" fill="currentColor" text-anchor="middle">f̂<tspan baseline-shift="super" font-size="11">*2</tspan></text><line x1="240" y1="40" x2="215" y2="78" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="240" y1="40" x2="258" y2="72" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="215" y1="78" x2="198" y2="112" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="215" y1="78" x2="232" y2="110" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="258" y1="72" x2="248" y2="108" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="258" y1="72" x2="278" y2="108" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="278" y1="108" x2="265" y2="140" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="278" y1="108" x2="295" y2="138" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="295" y1="138" x2="280" y2="168" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="295" y1="138" x2="310" y2="168" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="240" cy="40" r="4" fill="currentColor"/><circle cx="215" cy="78" r="4" fill="currentColor"/><circle cx="258" cy="72" r="4" fill="currentColor"/><circle cx="198" cy="112" r="8" fill="none" stroke="var(--pop)" stroke-width="2.5"/><circle cx="198" cy="112" r="3.5" fill="currentColor"/><circle cx="232" cy="110" r="3.5" fill="currentColor"/><circle cx="248" cy="108" r="3.5" fill="currentColor"/><circle cx="278" cy="108" r="4" fill="currentColor"/><circle cx="265" cy="140" r="3.5" fill="currentColor"/><circle cx="295" cy="138" r="4" fill="currentColor"/><circle cx="280" cy="168" r="3.5" fill="currentColor"/><circle cx="310" cy="168" r="3.5" fill="currentColor"/><text x="400.0" y="20.0" font-size="16" fill="currentColor" text-anchor="middle">f̂<tspan baseline-shift="super" font-size="11">*3</tspan></text><line x1="400" y1="40" x2="382" y2="72" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="400" y1="40" x2="420" y2="75" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="382" y1="72" x2="370" y2="100" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="382" y1="72" x2="395" y2="102" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="420" y1="75" x2="410" y2="108" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="420" y1="75" x2="435" y2="110" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="370" y1="100" x2="356" y2="128" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="370" y1="100" x2="385" y2="130" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="385" y1="130" x2="370" y2="158" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="385" y1="130" x2="398" y2="160" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="370" y1="158" x2="360" y2="185" stroke="var(--pop)" stroke-width="4.5" stroke-linecap="round"/><line x1="370" y1="158" x2="385" y2="188" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="435" y1="110" x2="425" y2="140" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="435" y1="110" x2="445" y2="140" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="400" cy="40" r="4" fill="currentColor"/><circle cx="382" cy="72" r="4" fill="currentColor"/><circle cx="420" cy="75" r="4" fill="currentColor"/><circle cx="370" cy="100" r="4" fill="currentColor"/><circle cx="395" cy="102" r="3.5" fill="currentColor"/><circle cx="410" cy="108" r="3.5" fill="currentColor"/><circle cx="435" cy="110" r="4" fill="currentColor"/><circle cx="356" cy="128" r="3.5" fill="currentColor"/><circle cx="385" cy="130" r="4" fill="currentColor"/><circle cx="370" cy="158" r="4" fill="currentColor"/><circle cx="398" cy="160" r="3.5" fill="currentColor"/><circle cx="360" cy="185" r="8" fill="none" stroke="var(--pop)" stroke-width="2.5"/><circle cx="360" cy="185" r="3.5" fill="currentColor"/><circle cx="385" cy="188" r="3.5" fill="currentColor"/><circle cx="425" cy="140" r="3.5" fill="currentColor"/><circle cx="445" cy="140" r="3.5" fill="currentColor"/>
+</svg>
+<figcaption>Figure 1. Three large trees, <math alttext="f hat star 1, f hat star 2, f hat star 3"><mrow><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>1</mn></mrow></msup><mo>,</mo><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>2</mn></mrow></msup><mo>,</mo><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>3</mn></mrow></msup></mrow></math>, one per bootstrap sample. The highlighted path in each is the route one point takes to its leaf.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 1</summary>
+  <p>Three trees side by side, labelled <math alttext="f hat star 1"><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>1</mn></mrow></msup></math>, <math alttext="f hat star 2"><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>2</mn></mrow></msup></math> and <math alttext="f hat star 3"><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>3</mn></mrow></msup></math>. They have different shapes and depths, because each was grown on a different bootstrap sample. In each tree a thicker line traces the path from the root to one leaf, which is circled: the leaf that the same point lands in.</p>
+</details>
+
+<h3 id="predictions">1.3 Predictions</h3>
+
+<p><strong>Regression:</strong> average,</p>
+
+<div class="eq">
+<math display="block" alttext="f hat sub bag of x sub 0 equals 1 over B times the sum from b equals 1 to B of f hat star b of x sub 0">
+  <mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><msub><mi>x</mi><mn>0</mn></msub><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><msub><mi>x</mi><mn>0</mn></msub><mo>)</mo></mrow>
+</math>
+</div>
+
+<p><strong>Classification:</strong></p>
+
+<p>① <strong>Majority vote:</strong></p>
+
+<div class="eq">
+<math display="block" alttext="G hat sub bag of x equals the argmax over k of the sum from b equals 1 to B of the indicator that G hat star b of x double-equals k">
+  <mrow><msub><mover><mi>G</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><munder><mrow><mi>arg</mi><mo>⁡</mo><mi>max</mi></mrow><mi>k</mi></munder><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><mn>1</mn><mo>(</mo><msup><mover><mi>G</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo><mo>==</mo><mi>k</mi><mo>)</mo></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> The sum counts which class <math alttext="k"><mi>k</mi></math> is predicted more often.</p>
+</div>
+
+<p>② Let <math alttext="p hat sub k star b"><msubsup><mover><mi>p</mi><mo>^</mo></mover><mi>k</mi><mrow><mo>*</mo><mi>b</mi></mrow></msubsup></math> be the proportion of class <math alttext="k"><mi>k</mi></math> in the leaf node of tree <math alttext="b"><mi>b</mi></math>.</p>
+
+<div class="eq">
+<math display="block" alttext="p hat sub k comma bag of x equals 1 over B times the sum from b equals 1 to B of p hat sub k star b of x; G hat sub bag of x equals the argmax over k of p hat sub k comma bag">
+  <mtable columnalign="left">
+    <mtr><mtd><mrow><msub><mover><mi>p</mi><mo>^</mo></mover><mrow><mi>k</mi><mo>,</mo><mtext>bag</mtext></mrow></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msubsup><mover><mi>p</mi><mo>^</mo></mover><mi>k</mi><mrow><mo>*</mo><mi>b</mi></mrow></msubsup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></mtd></mtr>
+    <mtr><mtd><mrow><msub><mover><mi>G</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><munder><mrow><mi>arg</mi><mo>⁡</mo><mi>max</mi></mrow><mi>k</mi></munder><msub><mover><mi>p</mi><mo>^</mo></mover><mrow><mi>k</mi><mo>,</mo><mtext>bag</mtext></mrow></msub></mrow></mtd></mtr>
+  </mtable>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> The first line is the average proportion for class <math alttext="k"><mi>k</mi></math>; the second predicts the <math alttext="k"><mi>k</mi></math> with the highest average proportion.</p>
+  <p><span class="tag" style="color:var(--est)">Annotation</span> Both lines are bracketed and labelled <strong>sklearn</strong>.</p>
+</div>
+
+<table>
+  <caption>Example: the leaf one point lands in, in each of three trees</caption>
+  <thead><tr><th scope="col">Tree</th><th scope="col">Leaf contents</th><th scope="col"><math alttext="p hat sub 1 star b"><msubsup><mover><mi>p</mi><mo>^</mo></mover><mn>1</mn><mrow><mo>*</mo><mi>b</mi></mrow></msubsup></math></th><th scope="col"><math alttext="p hat sub 2 star b"><msubsup><mover><mi>p</mi><mo>^</mo></mover><mn>2</mn><mrow><mo>*</mo><mi>b</mi></mrow></msubsup></math></th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><math alttext="f hat star 1"><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>1</mn></mrow></msup></math></th><td>1</td><td>1</td><td>0</td></tr>
+    <tr><th scope="row"><math alttext="f hat star 2"><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>2</mn></mrow></msup></math></th><td>1, 2, 2, 2, 2, 2</td><td><math alttext="one sixth"><mfrac><mn>1</mn><mn>6</mn></mfrac></math></td><td><math alttext="five sixths"><mfrac><mn>5</mn><mn>6</mn></mfrac></math></td></tr>
+    <tr><th scope="row"><math alttext="f hat star 3"><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mn>3</mn></mrow></msup></math></th><td>1, 1, 2</td><td><math alttext="two thirds"><mfrac><mn>2</mn><mn>3</mn></mfrac></math></td><td><math alttext="one third"><mfrac><mn>1</mn><mn>3</mn></mfrac></math></td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> Here both rules give class 1. The votes are 1, 2, 1, and the average class-1 proportion is <math alttext="1 plus one sixth plus two thirds, over 3, about .61"><mrow><mo>(</mo><mn>1</mn><mo>+</mo><mfrac><mn>1</mn><mn>6</mn></mfrac><mo>+</mo><mfrac><mn>2</mn><mn>3</mn></mfrac><mo>)</mo><mo>/</mo><mn>3</mn><mo>≈</mo><mn>.61</mn></mrow></math>. The rules can disagree when a few trees are very confident.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--err)">Annotation</span> <math alttext="p hat sub k star b"><msubsup><mover><mi>p</mi><mo>^</mo></mover><mi>k</mi><mrow><mo>*</mo><mi>b</mi></mrow></msubsup></math> and <math alttext="p hat sub k comma bag"><msub><mover><mi>p</mi><mo>^</mo></mover><mrow><mi>k</mi><mo>,</mo><mtext>bag</mtext></mrow></msub></math> are <strong>NOT</strong> probabilities.</p>
+</div>
+
+<h3 id="properties">1.4 Properties</h3>
+
+<p><strong>Ⓐ <math alttext="B"><mi>B</mi></math> is not a tuning parameter.</strong></p>
+
+<p>The “true” bagging model, <math alttext="f hat star of x"><mrow><msup><mover><mi>f</mi><mo>^</mo></mover><mo>*</mo></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>, over ALL possible bootstrap samples. <math alttext="f hat sub bag of x"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math> is a Monte Carlo estimate of the truth.</p>
+
+<div class="eq">
+<math display="block" alttext="B increases implies f hat sub bag of x goes to the expected value of f hat star of x">
+  <mrow><mi>B</mi><mo>↗</mo><mspace width="0.5em"></mspace><mo>⇒</mo><mspace width="0.5em"></mspace><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>→</mo><mi>E</mi><mrow><mo>[</mo><msup><mover><mi>f</mi><mo>^</mo></mover><mo>*</mo></msup><mo>(</mo><mi>x</mi><mo>)</mo><mo>]</mo></mrow></mrow>
+</math>
+</div>
+
+<p><math alttext="B"><mi>B</mi></math> ↗ <strong>does not overfit</strong>.</p>
+
+<p><strong>Ⓑ</strong> Bias = bias of one <math alttext="f hat star b of x"><mrow><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>, since <math alttext="f hat sub bag of x"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>bag</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math> is just an average of the <math alttext="f hat star b of x"><mrow><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>.</p>
+
+<p><strong>Ⓒ</strong> Works best on low-bias, high-variance models.</p>
+
+<p><strong>Ⓓ</strong> Trees are correlated, so the reduction in variance has a limit.</p>
+
+<h3 id="correlation">1.5 Correlation</h3>
+
+<p>Variance of an average of correlated trees: let <math alttext="T sub 1 through T sub B"><mrow><msub><mi>T</mi><mn>1</mn></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>T</mi><mi>B</mi></msub></mrow></math> be identically distributed, with variance <math alttext="sigma squared"><msup><mi>σ</mi><mn>2</mn></msup></math>, and let each pair have correlation <math alttext="rho"><mi>ρ</mi></math>. Then</p>
+
+<div class="eq">
+<math display="block" alttext="Var of 1 over B times the sum from b equals 1 to B of T sub b equals rho sigma squared plus 1 minus rho over B times sigma squared">
+  <mrow><mi>Var</mi><mrow><mo>(</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msub><mi>T</mi><mi>b</mi></msub><mo>)</mo></mrow><mo>=</mo><mi>ρ</mi><msup><mi>σ</mi><mn>2</mn></msup><mo>+</mo><mfrac><mrow><mn>1</mn><mo>−</mo><mi>ρ</mi></mrow><mi>B</mi></mfrac><msup><mi>σ</mi><mn>2</mn></msup></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--est)">Annotation</span> <math alttext="rho sigma squared"><mrow><mi>ρ</mi><msup><mi>σ</mi><mn>2</mn></msup></mrow></math>: <strong>the floor</strong>.</p>
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> As <math alttext="B"><mi>B</mi></math> ↗, <math alttext="1 minus rho over B times sigma squared goes to 0"><mrow><mfrac><mrow><mn>1</mn><mo>−</mo><mi>ρ</mi></mrow><mi>B</mi></mfrac><msup><mi>σ</mi><mn>2</mn></msup><mo>→</mo><mn>0</mn></mrow></math>.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Annotation</span> <strong>Note:</strong> <math alttext="rho"><mi>ρ</mi></math> is the correlation of the tree predictions for 2 trees; <math alttext="sigma squared"><msup><mi>σ</mi><mn>2</mn></msup></math> is the variance of the tree predictions for the same <math alttext="x"><mi>x</mi></math> on different training sets.</p>
+</div>
+
+<h2 id="rf">2. Random forests</h2>
+
+<div class="eq">
+<math display="block" alttext="Var of 1 over B times the sum from b equals 1 to B of T sub b equals rho sigma squared plus 1 minus rho over B times sigma squared">
+  <mrow><mi>Var</mi><mrow><mo>(</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msub><mi>T</mi><mi>b</mi></msub><mo>)</mo></mrow><mo>=</mo><mi>ρ</mi><msup><mi>σ</mi><mn>2</mn></msup><mo>+</mo><mfrac><mrow><mn>1</mn><mo>−</mo><mi>ρ</mi></mrow><mi>B</mi></mfrac><msup><mi>σ</mi><mn>2</mn></msup></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> The <math alttext="rho"><mi>ρ</mi></math> in the first term is highlighted: <strong>Can we reduce this and keep the bias small?</strong></p>
+</div>
+
+<h3 id="rf-algorithm">2.1 Algorithm</h3>
+
+<p>Slightly modify bagging to decorrelate the trees.</p>
+
+<ul>
+  <li><math alttext="bold Z"><mi mathvariant="bold">Z</mi></math>: training set</li>
+  <li><math alttext="B"><mi>B</mi></math>: # of bootstrap samples (trees)</li>
+</ul>
+
+<ul>
+  <li>For <math alttext="b equals 1 through B"><mrow><mi>b</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>B</mi></mrow></math>:
+    <ul>
+      <li>draw <math alttext="bold Z star b"><msup><mi mathvariant="bold">Z</mi><mrow><mo>*</mo><mi>b</mi></mrow></msup></math> of size <math alttext="n"><mi>n</mi></math> from <math alttext="bold Z"><mi mathvariant="bold">Z</mi></math>;</li>
+      <li>grow a tree, but at each node
+        <ul>
+          <li>sample <math alttext="m"><mi>m</mi></math> of the <math alttext="p"><mi>p</mi></math> predictors,</li>
+          <li>pick the best split from these <math alttext="m"><mi>m</mi></math> predictors.</li>
+        </ul>
+      </li>
+    </ul>
+  </li>
+</ul>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--err)">Annotation</span> <strong>Note:</strong> sample a new set at <strong>each node</strong>. No pruning is done.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Annotation</span> <math alttext="m"><mi>m</mi></math> is a hyperparameter.</p>
+</div>
+
+<table>
+  <caption>Default <math alttext="m"><mi>m</mi></math></caption>
+  <thead><tr><th scope="col">Task</th><th scope="col">Default <math alttext="m"><mi>m</mi></math></th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Classification</th><td><math alttext="square root of p"><msqrt><mi>p</mi></msqrt></math></td></tr>
+    <tr><th scope="row">Regression</th><td><math alttext="p over 3"><mrow><mi>p</mi><mo>/</mo><mn>3</mn></mrow></math></td></tr>
+  </tbody>
+</table>
+
+<p>As <math alttext="m"><mi>m</mi></math> ↗: <math alttext="rho"><mi>ρ</mi></math> ↗, variance ↗, bias ↘.</p>
+
+<figure>
+<svg viewBox="0 0 470 235" role="img" aria-labelledby="fig2-t fig2-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig2-t">Bias, variance and test error of a random forest as m, the number of predictors sampled at each node, increases</title>
+  <desc id="fig2-d">Horizontal axis m. A solid curve for bias starts high and falls steeply, then levels off near the bottom. A dashed curve for variance starts low and rises, more steeply as m grows. A dotted curve for test error is U-shaped: high at small m, lowest in the middle, and rising again at large m.</desc>
+  <line x1="50" y1="210" x2="380" y2="210" stroke="currentColor" stroke-width="2"/><polygon points="380,210 372,206 372,214" fill="currentColor"/><text x="386.0" y="215.0" font-size="15" fill="currentColor" text-anchor="start">m</text><line x1="50" y1="210" x2="50" y2="20" stroke="currentColor" stroke-width="2"/><polygon points="50,20 46,28 54,28" fill="currentColor"/><text x="60.0" y="26.0" font-size="15" fill="currentColor" text-anchor="start"></text><path d="M65.0,34.8 L66.5,36.9 L67.9,39.1 L69.4,41.2 L70.8,43.2 L72.3,45.3 L73.7,47.3 L75.2,49.2 L76.7,51.1 L78.1,53.0 L79.6,54.9 L81.0,56.7 L82.5,58.5 L83.9,60.3 L85.4,62.0 L86.9,63.7 L88.3,65.4 L89.8,67.0 L91.2,68.6 L92.7,70.2 L94.1,71.8 L95.6,73.3 L97.1,74.8 L98.5,76.2 L100.0,77.7 L101.4,79.1 L102.9,80.4 L104.3,81.8 L105.8,83.1 L107.3,84.4 L108.7,85.7 L110.2,86.9 L111.6,88.1 L113.1,89.3 L114.5,90.5 L116.0,91.6 L117.5,92.8 L118.9,93.9 L120.4,94.9 L121.8,96.0 L123.3,97.0 L124.7,98.0 L126.2,99.0 L127.7,99.9 L129.1,100.8 L130.6,101.8 L132.0,102.6 L133.5,103.5 L134.9,104.3 L136.4,105.2 L137.9,106.0 L139.3,106.7 L140.8,107.5 L142.2,108.2 L143.7,108.9 L145.2,109.6 L146.6,110.3 L148.1,110.9 L149.5,111.6 L151.0,112.2 L152.4,112.8 L153.9,113.4 L155.4,113.9 L156.8,114.5 L158.3,115.0 L159.7,115.5 L161.2,116.0 L162.6,116.4 L164.1,116.9 L165.6,117.3 L167.0,117.7 L168.5,118.1 L169.9,118.5 L171.4,118.8 L172.8,119.2 L174.3,119.5 L175.8,119.8 L177.2,120.1 L178.7,120.4 L180.1,120.6 L181.6,120.8 L183.0,121.1 L184.5,121.3 L186.0,121.5 L187.4,121.6 L188.9,121.8 L190.3,121.9 L191.8,122.1 L193.2,122.2 L194.7,122.3 L196.2,122.4 L197.6,122.4 L199.1,122.5 L200.5,122.5 L202.0,122.5 L203.4,122.5 L204.9,122.5 L206.4,122.5 L207.8,122.5 L209.3,122.4 L210.7,122.4 L212.2,122.3 L213.6,122.2 L215.1,122.1 L216.6,122.0 L218.0,121.8 L219.5,121.7 L220.9,121.5 L222.4,121.3 L223.8,121.1 L225.3,120.9 L226.8,120.7 L228.2,120.5 L229.7,120.3 L231.1,120.0 L232.6,119.7 L234.0,119.4 L235.5,119.1 L237.0,118.8 L238.4,118.5 L239.9,118.2 L241.3,117.8 L242.8,117.5 L244.2,117.1 L245.7,116.7 L247.2,116.3 L248.6,115.9 L250.1,115.5 L251.5,115.0 L253.0,114.6 L254.4,114.1 L255.9,113.7 L257.4,113.2 L258.8,112.7 L260.3,112.2 L261.7,111.6 L263.2,111.1 L264.6,110.6 L266.1,110.0 L267.6,109.4 L269.0,108.9 L270.5,108.3 L271.9,107.7 L273.4,107.0 L274.8,106.4 L276.3,105.8 L277.8,105.1 L279.2,104.5 L280.7,103.8 L282.1,103.1 L283.6,102.4 L285.1,101.7 L286.5,101.0 L288.0,100.2 L289.4,99.5 L290.9,98.7 L292.3,98.0 L293.8,97.2 L295.3,96.4 L296.7,95.6 L298.2,94.8 L299.6,93.9 L301.1,93.1 L302.5,92.3 L304.0,91.4 L305.5,90.5 L306.9,89.6 L308.4,88.8 L309.8,87.9 L311.3,86.9 L312.7,86.0 L314.2,85.1 L315.7,84.1 L317.1,83.2 L318.6,82.2 L320.0,81.2 L321.5,80.2 L322.9,79.2 L324.4,78.2 L325.9,77.2 L327.3,76.1 L328.8,75.1 L330.2,74.0 L331.7,73.0 L333.1,71.9 L334.6,70.8 L336.1,69.7 L337.5,68.6 L339.0,67.5 L340.4,66.3 L341.9,65.2 L343.3,64.0 L344.8,62.8 L346.3,61.7 L347.7,60.5 L349.2,59.3 L350.6,58.1 L352.1,56.8 L353.5,55.6 L355.0,54.4" fill="none" stroke="var(--err)" stroke-width="3" stroke-dasharray="3 4"/><path d="M65.0,194.6 L66.5,194.6 L67.9,194.6 L69.4,194.6 L70.8,194.6 L72.3,194.6 L73.7,194.6 L75.2,194.6 L76.7,194.6 L78.1,194.5 L79.6,194.5 L81.0,194.5 L82.5,194.5 L83.9,194.4 L85.4,194.4 L86.9,194.4 L88.3,194.3 L89.8,194.3 L91.2,194.3 L92.7,194.2 L94.1,194.2 L95.6,194.1 L97.1,194.0 L98.5,194.0 L100.0,193.9 L101.4,193.8 L102.9,193.8 L104.3,193.7 L105.8,193.6 L107.3,193.5 L108.7,193.4 L110.2,193.3 L111.6,193.2 L113.1,193.1 L114.5,193.0 L116.0,192.9 L117.5,192.8 L118.9,192.6 L120.4,192.5 L121.8,192.4 L123.3,192.2 L124.7,192.1 L126.2,191.9 L127.7,191.8 L129.1,191.6 L130.6,191.5 L132.0,191.3 L133.5,191.1 L134.9,190.9 L136.4,190.8 L137.9,190.6 L139.3,190.4 L140.8,190.2 L142.2,190.0 L143.7,189.7 L145.2,189.5 L146.6,189.3 L148.1,189.1 L149.5,188.8 L151.0,188.6 L152.4,188.4 L153.9,188.1 L155.4,187.8 L156.8,187.6 L158.3,187.3 L159.7,187.0 L161.2,186.7 L162.6,186.5 L164.1,186.2 L165.6,185.9 L167.0,185.6 L168.5,185.2 L169.9,184.9 L171.4,184.6 L172.8,184.3 L174.3,183.9 L175.8,183.6 L177.2,183.2 L178.7,182.9 L180.1,182.5 L181.6,182.1 L183.0,181.8 L184.5,181.4 L186.0,181.0 L187.4,180.6 L188.9,180.2 L190.3,179.8 L191.8,179.4 L193.2,178.9 L194.7,178.5 L196.2,178.1 L197.6,177.6 L199.1,177.2 L200.5,176.7 L202.0,176.3 L203.4,175.8 L204.9,175.3 L206.4,174.8 L207.8,174.3 L209.3,173.8 L210.7,173.3 L212.2,172.8 L213.6,172.3 L215.1,171.8 L216.6,171.2 L218.0,170.7 L219.5,170.1 L220.9,169.6 L222.4,169.0 L223.8,168.4 L225.3,167.8 L226.8,167.3 L228.2,166.7 L229.7,166.1 L231.1,165.4 L232.6,164.8 L234.0,164.2 L235.5,163.6 L237.0,162.9 L238.4,162.3 L239.9,161.6 L241.3,161.0 L242.8,160.3 L244.2,159.6 L245.7,158.9 L247.2,158.2 L248.6,157.5 L250.1,156.8 L251.5,156.1 L253.0,155.4 L254.4,154.6 L255.9,153.9 L257.4,153.2 L258.8,152.4 L260.3,151.6 L261.7,150.9 L263.2,150.1 L264.6,149.3 L266.1,148.5 L267.6,147.7 L269.0,146.9 L270.5,146.0 L271.9,145.2 L273.4,144.4 L274.8,143.5 L276.3,142.7 L277.8,141.8 L279.2,140.9 L280.7,140.1 L282.1,139.2 L283.6,138.3 L285.1,137.4 L286.5,136.5 L288.0,135.5 L289.4,134.6 L290.9,133.7 L292.3,132.7 L293.8,131.8 L295.3,130.8 L296.7,129.8 L298.2,128.8 L299.6,127.8 L301.1,126.8 L302.5,125.8 L304.0,124.8 L305.5,123.8 L306.9,122.8 L308.4,121.7 L309.8,120.7 L311.3,119.6 L312.7,118.5 L314.2,117.5 L315.7,116.4 L317.1,115.3 L318.6,114.2 L320.0,113.1 L321.5,111.9 L322.9,110.8 L324.4,109.7 L325.9,108.5 L327.3,107.4 L328.8,106.2 L330.2,105.0 L331.7,103.8 L333.1,102.6 L334.6,101.4 L336.1,100.2 L337.5,99.0 L339.0,97.8 L340.4,96.5 L341.9,95.3 L343.3,94.0 L344.8,92.7 L346.3,91.5 L347.7,90.2 L349.2,88.9 L350.6,87.6 L352.1,86.3 L353.5,84.9 L355.0,83.6" fill="none" stroke="var(--est)" stroke-width="3" stroke-dasharray="9 5"/><path d="M65.0,59.9 L66.5,62.1 L67.9,64.2 L69.4,66.3 L70.8,68.4 L72.3,70.4 L73.7,72.4 L75.2,74.4 L76.7,76.4 L78.1,78.3 L79.6,80.1 L81.0,82.0 L82.5,83.8 L83.9,85.6 L85.4,87.4 L86.9,89.1 L88.3,90.8 L89.8,92.5 L91.2,94.1 L92.7,95.8 L94.1,97.4 L95.6,98.9 L97.1,100.5 L98.5,102.0 L100.0,103.5 L101.4,105.0 L102.9,106.4 L104.3,107.9 L105.8,109.3 L107.3,110.7 L108.7,112.0 L110.2,113.4 L111.6,114.7 L113.1,116.0 L114.5,117.3 L116.0,118.5 L117.5,119.8 L118.9,121.0 L120.4,122.2 L121.8,123.4 L123.3,124.5 L124.7,125.7 L126.2,126.8 L127.7,127.9 L129.1,129.0 L130.6,130.0 L132.0,131.1 L133.5,132.1 L134.9,133.2 L136.4,134.2 L137.9,135.1 L139.3,136.1 L140.8,137.1 L142.2,138.0 L143.7,138.9 L145.2,139.9 L146.6,140.7 L148.1,141.6 L149.5,142.5 L151.0,143.4 L152.4,144.2 L153.9,145.0 L155.4,145.8 L156.8,146.6 L158.3,147.4 L159.7,148.2 L161.2,149.0 L162.6,149.7 L164.1,150.5 L165.6,151.2 L167.0,151.9 L168.5,152.6 L169.9,153.3 L171.4,154.0 L172.8,154.7 L174.3,155.3 L175.8,156.0 L177.2,156.6 L178.7,157.2 L180.1,157.9 L181.6,158.5 L183.0,159.1 L184.5,159.7 L186.0,160.2 L187.4,160.8 L188.9,161.4 L190.3,161.9 L191.8,162.5 L193.2,163.0 L194.7,163.5 L196.2,164.1 L197.6,164.6 L199.1,165.1 L200.5,165.6 L202.0,166.0 L203.4,166.5 L204.9,167.0 L206.4,167.5 L207.8,167.9 L209.3,168.4 L210.7,168.8 L212.2,169.2 L213.6,169.7 L215.1,170.1 L216.6,170.5 L218.0,170.9 L219.5,171.3 L220.9,171.7 L222.4,172.1 L223.8,172.5 L225.3,172.9 L226.8,173.2 L228.2,173.6 L229.7,174.0 L231.1,174.3 L232.6,174.7 L234.0,175.0 L235.5,175.3 L237.0,175.7 L238.4,176.0 L239.9,176.3 L241.3,176.6 L242.8,176.9 L244.2,177.2 L245.7,177.5 L247.2,177.8 L248.6,178.1 L250.1,178.4 L251.5,178.7 L253.0,179.0 L254.4,179.2 L255.9,179.5 L257.4,179.8 L258.8,180.0 L260.3,180.3 L261.7,180.5 L263.2,180.8 L264.6,181.0 L266.1,181.3 L267.6,181.5 L269.0,181.7 L270.5,182.0 L271.9,182.2 L273.4,182.4 L274.8,182.6 L276.3,182.9 L277.8,183.1 L279.2,183.3 L280.7,183.5 L282.1,183.7 L283.6,183.9 L285.1,184.1 L286.5,184.3 L288.0,184.5 L289.4,184.6 L290.9,184.8 L292.3,185.0 L293.8,185.2 L295.3,185.3 L296.7,185.5 L298.2,185.7 L299.6,185.9 L301.1,186.0 L302.5,186.2 L304.0,186.3 L305.5,186.5 L306.9,186.6 L308.4,186.8 L309.8,186.9 L311.3,187.1 L312.7,187.2 L314.2,187.4 L315.7,187.5 L317.1,187.6 L318.6,187.8 L320.0,187.9 L321.5,188.0 L322.9,188.2 L324.4,188.3 L325.9,188.4 L327.3,188.5 L328.8,188.7 L330.2,188.8 L331.7,188.9 L333.1,189.0 L334.6,189.1 L336.1,189.2 L337.5,189.3 L339.0,189.5 L340.4,189.6 L341.9,189.7 L343.3,189.8 L344.8,189.9 L346.3,190.0 L347.7,190.1 L349.2,190.2 L350.6,190.3 L352.1,190.3 L353.5,190.4 L355.0,190.5" fill="none" stroke="var(--pop)" stroke-width="3"/><text x="82.4" y="38.8" font-size="14" fill="var(--err)" text-anchor="start" font-weight="700">test error</text><text x="361.0" y="88.6" font-size="14" fill="var(--est)" text-anchor="start" font-weight="700">variance</text><text x="361.0" y="195.5" font-size="14" fill="var(--pop)" text-anchor="start" font-weight="700">bias</text>
+</svg>
+<figcaption>Figure 2. As <math alttext="m"><mi>m</mi></math> grows, bias falls and variance rises, so test error is U-shaped in <math alttext="m"><mi>m</mi></math>.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 2</summary>
+  <p>The horizontal axis is <math alttext="m"><mi>m</mi></math>. A solid curve for bias starts high and falls steeply, then levels off near the bottom. A dashed curve for variance starts low and rises, more steeply as <math alttext="m"><mi>m</mi></math> grows. A dotted curve for test error is U-shaped: high at small <math alttext="m"><mi>m</mi></math>, lowest in the middle, and rising again at large <math alttext="m"><mi>m</mi></math>.</p>
+</details>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> With <math alttext="m equals p"><mrow><mi>m</mi><mo>=</mo><mi>p</mi></mrow></math> every predictor is available at every node, so a random forest is just bagging (ISL 8.2.2).</p>
+</div>
+
+</main>
+
+<footer>
+  <p>Transcribed from the handwritten notes <em>ML_week_7_day_1.pdf</em> (6 pages). Equations are MathML; figures are inline SVG with title, description, and an expandable long description. Figure 2 is a schematic redrawing of the sketch. Conforms to WCAG 2.2 Level AA.</p>
+</footer>
+</div>
+</body>
+</html>
