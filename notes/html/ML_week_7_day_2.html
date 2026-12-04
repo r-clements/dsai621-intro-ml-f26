@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Random Forests and Boosting — Week 7, Day 2 | DSAI 621</title>
+<meta name="description" content="Accessible class notes on random forest predictions, out-of-bag error with a worked example, properties and limitations of random forests, and an introduction to boosting.">
+<style>
+  :root {
+    --ink: #1a1a1a;
+    --muted: #4a4a4a;
+    --rule: #c9c9c9;
+    --accent: #0b4f8a;
+    --accent-bg: #eef4fa;
+    --focus: #0b4f8a;
+    --pop: #a4262c;   /* population / true  — 5.9:1 on white */
+    --est: #5b2d8e;   /* estimate / fitted  — 8.5:1 on white */
+    --err: #8a5000;   /* errors / residuals — 5.1:1 on white */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #f2f2f2; --muted: #cfcfcf; --rule: #555;
+      --accent: #8ab8e0; --accent-bg: #182430; --focus: #8ab8e0;
+      --pop: #ff9f99; --est: #cbb0ff; --err: #f0b458;
+    }
+    body { background: #131313; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--ink);
+    background: #fff;
+  }
+  @media (prefers-color-scheme: dark) { body { background: #131313; } }
+  .wrap { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 5rem; }
+  a { color: var(--accent); }
+  a:focus-visible, summary:focus-visible, :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .skip {
+    position: absolute; left: -9999px; top: 0;
+    background: var(--accent); color: #fff;
+    padding: .75rem 1rem; z-index: 10; text-decoration: none;
+  }
+  .skip:focus { left: .5rem; top: .5rem; }
+  h1 { font-size: 1.85rem; line-height: 1.25; margin: 0 0 .25rem; }
+  h2 { font-size: 1.35rem; line-height: 1.3; margin: 2.5rem 0 .5rem;
+       padding-top: .75rem; border-top: 2px solid var(--rule); }
+  h3 { font-size: 1.1rem; margin: 1.75rem 0 .4rem; }
+  p, li { max-width: 42rem; }
+  .lede { color: var(--muted); margin-top: 0; }
+  nav.toc {
+    background: var(--accent-bg); border: 1px solid var(--rule);
+    border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0;
+  }
+  nav.toc h2 { font-size: 1.05rem; margin: 0 0 .5rem; border: 0; padding: 0; }
+  nav.toc ol { margin: 0; padding-left: 1.25rem; }
+  nav.toc li { margin: .3rem 0; }
+  nav.toc a { display: inline-block; min-height: 24px; padding: 2px 0; }
+  table { border-collapse: collapse; margin: 1rem 0; width: 100%; }
+  caption { text-align: left; font-weight: 600; padding-bottom: .5rem; }
+  th, td { border: 1px solid var(--rule); padding: .5rem .7rem; text-align: left; }
+  thead th { background: var(--accent-bg); }
+  figure { margin: 1.5rem 0; }
+  figcaption { font-size: .95rem; color: var(--muted); margin-top: .5rem; }
+  svg { max-width: 100%; height: auto; display: block; }
+  details {
+    border: 1px solid var(--rule); border-radius: 6px;
+    padding: .5rem .85rem; margin: .75rem 0; background: var(--accent-bg);
+  }
+  summary { cursor: pointer; font-weight: 600; min-height: 24px; padding: .25rem 0; }
+  details[open] summary { margin-bottom: .5rem; }
+  math { font-size: 1.15em; }
+  math[display="block"] { margin: 1rem 0; overflow-x: auto; overflow-y: hidden; }
+  .eq { margin: 1.25rem 0; }
+  .note {
+    border-left: 4px solid var(--accent); background: var(--accent-bg);
+    padding: .75rem 1rem; margin: 1.25rem 0; border-radius: 0 6px 6px 0;
+  }
+  .note > :first-child { margin-top: 0; }
+  .note > :last-child { margin-bottom: 0; }
+  .tag {
+    display: inline-block; font-size: .8rem; font-weight: 700;
+    letter-spacing: .02em; text-transform: uppercase;
+    border: 1px solid currentColor; border-radius: 4px;
+    padding: 0 .4em; white-space: nowrap;
+  }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 2px solid var(--rule);
+           color: var(--muted); font-size: .95rem; }
+  ol.steps { padding-left: 1.4rem; }
+  ol.steps > li { margin: .75rem 0; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+
+<div class="wrap">
+<header>
+  <p class="lede"><strong>DSAI 621 — Intro to Machine Learning</strong> · Fall 2026 · Week 7, Day 2</p>
+  <h1>Random Forests: Out-of-Bag Error; Introduction to Boosting</h1>
+  <p class="lede">Accessible transcription of the handwritten class notes. All equations are marked up in MathML so they can be read by a screen reader, magnified, or rendered in braille. All figures have text descriptions. Annotations written in a second pen colour in the original are reproduced here as labelled callouts, so none of their meaning depends on colour. A few short callouts marked <strong>Commentary</strong> were added in this transcription; they are not in the handwritten notes.</p>
+</header>
+
+<nav class="toc" aria-labelledby="toc-h">
+  <h2 id="toc-h">On this page</h2>
+  <ol>
+    <li><a href="#agenda">Agenda</a></li>
+    <li><a href="#rf">1. RF</a></li>
+    <li><a href="#predictions">1.1 Predictions</a></li>
+    <li><a href="#oob">1.2 Out-of-bag error</a></li>
+    <li><a href="#properties">1.3 Properties</a></li>
+    <li><a href="#boosting">2. Boosting</a></li>
+  </ol>
+</nav>
+
+<main id="main">
+
+<h2 id="agenda">Agenda</h2>
+<ul>
+  <li>RF</li>
+  <li>Boosting</li>
+</ul>
+
+<h2 id="rf">1. RF</h2>
+
+<h3 id="predictions">1.1 Predictions</h3>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> <strong>Same as bagging (trees)!</strong></p>
+</div>
+
+<p><strong>Regression:</strong></p>
+
+<div class="eq">
+<math display="block" alttext="f hat sub RF of x equals 1 over B times the sum from b equals 1 to B of f hat star b of x">
+  <mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>RF</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msup><mover><mi>f</mi><mo>^</mo></mover><mrow><mo>*</mo><mi>b</mi></mrow></msup><mo>(</mo><mi>x</mi><mo>)</mo></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> Average of the tree predictions.</p>
+</div>
+
+<p><strong>Classification:</strong> ① majority vote; ② with <math alttext="p hat sub k star b"><msubsup><mover><mi>p</mi><mo>^</mo></mover><mi>k</mi><mrow><mo>*</mo><mi>b</mi></mrow></msubsup></math> the proportion of class <math alttext="k"><mi>k</mi></math> for tree <math alttext="b"><mi>b</mi></math>,</p>
+
+<div class="eq">
+<math display="block" alttext="p hat sub k comma RF of x equals 1 over B times the sum from b equals 1 to B of p hat sub k star b of x; G hat sub RF of x equals the argmax over k of p hat sub k comma RF">
+  <mtable columnalign="left">
+    <mtr><mtd><mrow><msub><mover><mi>p</mi><mo>^</mo></mover><mrow><mi>k</mi><mo>,</mo><mtext>RF</mtext></mrow></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mi>B</mi></mfrac><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><msubsup><mover><mi>p</mi><mo>^</mo></mover><mi>k</mi><mrow><mo>*</mo><mi>b</mi></mrow></msubsup><mo>(</mo><mi>x</mi><mo>)</mo></mrow></mtd></mtr>
+    <mtr><mtd><mrow><msub><mover><mi>G</mi><mo>^</mo></mover><mtext>RF</mtext></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><munder><mrow><mi>arg</mi><mo>⁡</mo><mi>max</mi></mrow><mi>k</mi></munder><msub><mover><mi>p</mi><mo>^</mo></mover><mrow><mi>k</mi><mo>,</mo><mtext>RF</mtext></mrow></msub></mrow></mtd></mtr>
+  </mtable>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--est)">Annotation</span> Both lines are bracketed and labelled <strong>sklearn</strong>.</p>
+</div>
+
+<p>Drawn beside these: a leaf containing 1, 1, 2, 2, 2, with <math alttext="p hat sub 1 star b equals two fifths"><mrow><msubsup><mover><mi>p</mi><mo>^</mo></mover><mn>1</mn><mrow><mo>*</mo><mi>b</mi></mrow></msubsup><mo>=</mo><mfrac><mn>2</mn><mn>5</mn></mfrac></mrow></math> and <math alttext="p hat sub 2 star b equals three fifths"><mrow><msubsup><mover><mi>p</mi><mo>^</mo></mover><mn>2</mn><mrow><mo>*</mo><mi>b</mi></mrow></msubsup><mo>=</mo><mfrac><mn>3</mn><mn>5</mn></mfrac></mrow></math>.</p>
+
+<h3 id="oob">1.2 Out-of-bag error (OOB error)</h3>
+
+<p><strong>An estimate of test error!</strong> (highlighted in the original)</p>
+
+<p><strong>Recall:</strong> each tree excludes about 37% of <math alttext="bold Z"><mi mathvariant="bold">Z</mi></math>.</p>
+
+<p><strong>Regression example.</strong> The training set has observations 1 to 8, with responses <math alttext="y sub 1 through y sub 8"><mrow><msub><mi>y</mi><mn>1</mn></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>y</mi><mn>8</mn></msub></mrow></math> and <math alttext="x equals 1 through 8"><mrow><mi>x</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mn>8</mn></mrow></math>, so observation <math alttext="i"><mi>i</mi></math> has <math alttext="x equals i"><mrow><mi>x</mi><mo>=</mo><mi>i</mi></mrow></math>. Three trees are grown on three bootstrap samples:</p>
+
+<table>
+  <caption>The bootstrap sample for each tree, and the observations it leaves out (out of bag)</caption>
+  <thead><tr><th scope="col">Tree</th><th scope="col">Observations in <math alttext="bold Z star"><msup><mi mathvariant="bold">Z</mi><mo>*</mo></msup></math></th><th scope="col">OOB</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">A</th><td>1, 2, 5, 5, 6, 6, 8, 8</td><td>3, 4, 7</td></tr>
+    <tr><th scope="row">B</th><td>1, 1, 2, 3, 3, 4, 4, 5</td><td>6, 7, 8</td></tr>
+    <tr><th scope="row">C</th><td>1, 3, 4, 4, 7, 8, 8, 8</td><td>2, 5, 6</td></tr>
+  </tbody>
+</table>
+
+<figure>
+<svg viewBox="0 0 640 145" role="img" aria-labelledby="fig3-t fig3-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig3-t">Three stumps fitted to the bootstrap samples A, B and C, each splitting x once</title>
+  <desc id="fig3-d">Three one-split trees side by side. Tree A splits at x equals 3.5 and predicts 2 on the left and 12 on the right. Tree B splits at 4.5 and predicts 2.4 and 10. Tree C splits at 5.5 and predicts 2.7 and 14.</desc>
+  <text x="120.0" y="22.0" font-size="16" fill="currentColor" text-anchor="middle" font-weight="700">A</text><line x1="120" y1="40" x2="75" y2="110" stroke="currentColor" stroke-width="2"/><line x1="120" y1="40" x2="165" y2="110" stroke="currentColor" stroke-width="2"/><circle cx="120" cy="40" r="5" fill="currentColor"/><circle cx="75" cy="110" r="5" fill="currentColor"/><circle cx="165" cy="110" r="5" fill="currentColor"/><text x="81.0" y="70.0" font-size="13" fill="currentColor" text-anchor="end">x &lt; 3.5</text><text x="159.0" y="70.0" font-size="13" fill="currentColor" text-anchor="start">x &gt; 3.5</text><text x="75.0" y="134.0" font-size="15" fill="var(--accent)" text-anchor="middle">2</text><text x="165.0" y="134.0" font-size="15" fill="var(--accent)" text-anchor="middle">12</text><text x="325.0" y="22.0" font-size="16" fill="currentColor" text-anchor="middle" font-weight="700">B</text><line x1="325" y1="40" x2="280" y2="110" stroke="currentColor" stroke-width="2"/><line x1="325" y1="40" x2="370" y2="110" stroke="currentColor" stroke-width="2"/><circle cx="325" cy="40" r="5" fill="currentColor"/><circle cx="280" cy="110" r="5" fill="currentColor"/><circle cx="370" cy="110" r="5" fill="currentColor"/><text x="286.0" y="70.0" font-size="13" fill="currentColor" text-anchor="end">x &lt; 4.5</text><text x="364.0" y="70.0" font-size="13" fill="currentColor" text-anchor="start">x &gt; 4.5</text><text x="280.0" y="134.0" font-size="15" fill="var(--accent)" text-anchor="middle">2.4</text><text x="370.0" y="134.0" font-size="15" fill="var(--accent)" text-anchor="middle">10</text><text x="530.0" y="22.0" font-size="16" fill="currentColor" text-anchor="middle" font-weight="700">C</text><line x1="530" y1="40" x2="485" y2="110" stroke="currentColor" stroke-width="2"/><line x1="530" y1="40" x2="575" y2="110" stroke="currentColor" stroke-width="2"/><circle cx="530" cy="40" r="5" fill="currentColor"/><circle cx="485" cy="110" r="5" fill="currentColor"/><circle cx="575" cy="110" r="5" fill="currentColor"/><text x="491.0" y="70.0" font-size="13" fill="currentColor" text-anchor="end">x &lt; 5.5</text><text x="569.0" y="70.0" font-size="13" fill="currentColor" text-anchor="start">x &gt; 5.5</text><text x="485.0" y="134.0" font-size="15" fill="var(--accent)" text-anchor="middle">2.7</text><text x="575.0" y="134.0" font-size="15" fill="var(--accent)" text-anchor="middle">14</text>
+</svg>
+<figcaption>Figure 3. The three fitted trees: A splits at <math alttext="x equals 3.5"><mrow><mi>x</mi><mo>=</mo><mn>3.5</mn></mrow></math> (predicting 2 and 12), B at 4.5 (2.4 and 10), and C at 5.5 (2.7 and 14).</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 3</summary>
+  <p>Three one-split trees side by side. Tree A splits at <math alttext="x less than 3.5"><mrow><mi>x</mi><mo>&lt;</mo><mn>3.5</mn></mrow></math> versus <math alttext="x greater than 3.5"><mrow><mi>x</mi><mo>&gt;</mo><mn>3.5</mn></mrow></math>, with leaves 2 and 12. Tree B splits at 4.5, with leaves 2.4 and 10. Tree C splits at 5.5, with leaves 2.7 and 14.</p>
+</details>
+
+<p>Each observation is predicted only by the trees that left it out:</p>
+
+<table>
+  <caption>OOB predictions</caption>
+  <thead><tr><th scope="col"><math alttext="x"><mi>x</mi></math></th><th scope="col">OOB prediction</th><th scope="col"><math alttext="y"><mi>y</mi></math></th></tr></thead>
+  <tbody>
+    <tr><th scope="row">1</th><td>— (none)</td><td><math alttext="y sub 1"><msub><mi>y</mi><mn>1</mn></msub></math></td></tr>
+    <tr><th scope="row">2</th><td>2.7</td><td><math alttext="y sub 2"><msub><mi>y</mi><mn>2</mn></msub></math></td></tr>
+    <tr><th scope="row">3</th><td>2</td><td><math alttext="y sub 3"><msub><mi>y</mi><mn>3</mn></msub></math></td></tr>
+    <tr><th scope="row">4</th><td>12</td><td>⋮</td></tr>
+    <tr><th scope="row">5</th><td>2.7</td><td></td></tr>
+    <tr><th scope="row">6</th><td>(10 + 14)/2 = 12</td><td></td></tr>
+    <tr><th scope="row">7</th><td>(12 + 10)/2 = 11</td><td></td></tr>
+    <tr><th scope="row">8</th><td>10</td><td><math alttext="y sub 8"><msub><mi>y</mi><mn>8</mn></msub></math></td></tr>
+  </tbody>
+</table>
+
+<div class="eq">
+<math display="block" alttext="OOB error equals 1 over n sub oob times the sum from i equals 1 to n sub oob of, y sub i minus f hat sub oob of x sub i, squared, which equals one seventh times the sum of: y 2 minus 2.7 squared, y 3 minus 2 squared, y 4 minus 12 squared, y 5 minus 2.7 squared, y 6 minus 12 squared, y 7 minus 11 squared, and y 8 minus 10 squared">
+  <mtable columnalign="left">
+    <mtr><mtd><mrow><mtext>OOB err</mtext><mo>=</mo><mfrac><mn>1</mn><msub><mi>n</mi><mtext>oob</mtext></msub></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><msub><mi>n</mi><mtext>oob</mtext></msub></munderover><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mtext>oob</mtext></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow><mn>2</mn></msup></mrow></mtd></mtr>
+    <mtr><mtd><mrow><mspace width="3em"></mspace><mo>=</mo><mfrac><mn>1</mn><mn>7</mn></mfrac><mo>(</mo><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>2</mn></msub><mo>−</mo><mn>2.7</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>3</mn></msub><mo>−</mo><mn>2</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>4</mn></msub><mo>−</mo><mn>12</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo></mrow></mtd></mtr>
+    <mtr><mtd><mrow><mspace width="5em"></mspace><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>5</mn></msub><mo>−</mo><mn>2.7</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>6</mn></msub><mo>−</mo><mn>12</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo></mrow></mtd></mtr>
+    <mtr><mtd><mrow><mspace width="5em"></mspace><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>7</mn></msub><mo>−</mo><mn>11</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>+</mo><msup><mrow><mo>(</mo><msub><mi>y</mi><mn>8</mn></msub><mo>−</mo><mn>10</mn><mo>)</mo></mrow><mn>2</mn></msup><mo>)</mo></mrow></mtd></mtr>
+  </mtable>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> The result is labelled <strong>OOB MSE</strong>.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> Observation 1 is in every bootstrap sample, so no tree can predict it out of bag, and <math alttext="n sub oob equals 7"><mrow><msub><mi>n</mi><mtext>oob</mtext></msub><mo>=</mo><mn>7</mn></mrow></math>. With many trees almost every observation is left out by some of them. That is why the OOB error works like a free validation set (ISL 8.2.1).</p>
+</div>
+
+<h3 id="properties">1.3 Properties</h3>
+<ul>
+  <li><math alttext="m"><mi>m</mi></math> is a tuning parameter. As <math alttext="m"><mi>m</mi></math> ↗, what happens to <math alttext="rho"><mi>ρ</mi></math>, bias and variance?</li>
+  <li>The best forest beats a single tree.</li>
+  <li><math alttext="B goes to infinity"><mrow><mi>B</mi><mo>→</mo><mi>∞</mi></mrow></math> ⇒ no overfitting.</li>
+  <li>Little tuning required.</li>
+  <li>OOB error.</li>
+</ul>
+
+<p><strong>Limitations:</strong></p>
+<ul>
+  <li>An RF/bagging tree can overfit.</li>
+  <li>Smooth or linear truths ⇒ use a smooth or linear model.</li>
+  <li>Interpretation is lost.</li>
+  <li>Cannot extrapolate.</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 420 240" role="img" aria-labelledby="fig4-t fig4-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig4-t">A linear truth with data only in the middle: beyond the last split at 5, a tree predicts a flat line, far below the true value at a new point on the right</title>
+  <desc id="fig4-d">Axes y and x 1. A solid straight line, the truth, rises from lower left to upper right. The data points cluster around it in the middle of the range. A dotted vertical line marks a split at x equals 5, and to its right a dashed horizontal line shows the tree's prediction, flat at the mean of the points just right of 5. A new point is marked with a cross on the x axis far to the right; the true value above it, on the rising line, is marked with a dot, well above the tree's flat prediction.</desc>
+  <line x1="50" y1="210" x2="380" y2="210" stroke="currentColor" stroke-width="2"/><polygon points="380,210 372,206 372,214" fill="currentColor"/><text x="386.0" y="215.0" font-size="15" fill="currentColor" text-anchor="start">x<tspan baseline-shift="sub" font-size="11">1</tspan></text><line x1="50" y1="210" x2="50" y2="20" stroke="currentColor" stroke-width="2"/><polygon points="50,20 46,28 54,28" fill="currentColor"/><text x="60.0" y="26.0" font-size="15" fill="currentColor" text-anchor="start">y</text><line x1="60.0" y1="184.0" x2="360.0" y2="40.0" stroke="var(--accent)" stroke-width="3"/><line x1="210.0" y1="25" x2="210.0" y2="222" stroke="var(--pop)" stroke-width="2" stroke-dasharray="2 3"/><text x="210.0" y="238.0" font-size="14" fill="var(--pop)" text-anchor="middle">5</text><line x1="210.0" y1="98.4" x2="360.0" y2="98.4" stroke="var(--pop)" stroke-width="3" stroke-dasharray="9 5"/><g fill="currentColor"><circle cx="156.6" cy="141.1" r="2.8"/><circle cx="180.3" cy="123.5" r="2.8"/><circle cx="188.4" cy="120.4" r="2.8"/><circle cx="223.5" cy="104.9" r="2.8"/><circle cx="239.8" cy="102.9" r="2.8"/><circle cx="242.1" cy="96.8" r="2.8"/><circle cx="244.7" cy="91.5" r="2.8"/><circle cx="250.3" cy="100.2" r="2.8"/><circle cx="252.9" cy="94.0" r="2.8"/></g><circle cx="345.0" cy="47.2" r="6" fill="var(--err)"/><line x1="339.0" y1="204" x2="351.0" y2="216" stroke="var(--err)" stroke-width="2.5"/><line x1="339.0" y1="216" x2="351.0" y2="204" stroke="var(--err)" stroke-width="2.5"/><line x1="345.0" y1="202" x2="345.0" y2="55.2" stroke="var(--err)" stroke-width="1.3" stroke-dasharray="2 3"/>
+</svg>
+<figcaption>Figure 4. Cannot extrapolate: beyond the last split, at <math alttext="x sub 1 equals 5"><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>=</mo><mn>5</mn></mrow></math>, the tree’s prediction stays flat, so at a new point far to the right it falls well below the rising truth.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 4</summary>
+  <p>Axes <math alttext="y"><mi>y</mi></math> and <math alttext="x sub 1"><msub><mi>x</mi><mn>1</mn></msub></math>. A solid straight line, the truth, rises from lower left to upper right. The data points cluster around it in the middle of the range. A dotted vertical line marks a split at 5, and to its right a dashed horizontal line shows the tree’s prediction, flat at the mean of the points just right of 5. A new point is marked with a cross on the <math alttext="x sub 1"><msub><mi>x</mi><mn>1</mn></msub></math> axis far to the right; the true value above it, on the rising line, is marked with a dot, well above the flat prediction.</p>
+</details>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Transcription note</span> In the original, “use a smooth or linear model” has a scribbled-out word before “smooth”.</p>
+</div>
+
+<h2 id="boosting">2. Boosting</h2>
+
+<p><strong>The idea:</strong> train a series of simple models, weighted towards the harder-to-predict observations.</p>
+
+<ol>
+  <li><math alttext="f hat sub 0 of x sub i equals 0 for all i"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mn>0</mn></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>=</mo><mn>0</mn></mrow></math> for all <math alttext="i"><mi>i</mi></math></li>
+  <li><math alttext="r sub i 0 equals y sub i"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mn>0</mn></mrow></msub><mo>=</mo><msub><mi>y</mi><mi>i</mi></msub></mrow></math></li>
+  <li>Fit a small model to <math alttext="r sub i 0"><msub><mi>r</mi><mrow><mi>i</mi><mn>0</mn></mrow></msub></math>: <math alttext="r sub i 0 equals f sub 1 of x"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mn>0</mn></mrow></msub><mo>=</mo><msub><mi>f</mi><mn>1</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>
+    <div class="note"><p><span class="tag" style="color:var(--pop)">Annotation</span> Estimate this with a stump.</p></div>
+  </li>
+  <li>Give <math alttext="f hat sub 1 of x"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mn>1</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math> some small weight <math alttext="lambda"><mi>λ</mi></math></li>
+  <li>Update the model: <math alttext="f hat of x equals lambda f hat sub 1 of x"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mn>1</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math></li>
+  <li>New residuals: <math alttext="r sub i 1 equals r sub i 0 minus lambda f hat sub 1 of x"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>i</mi><mn>0</mn></mrow></msub><mo>−</mo><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mn>1</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>
+    <div class="note"><p><span class="tag" style="color:var(--pop)">Annotation</span> How well did <math alttext="f hat sub 1"><msub><mover><mi>f</mi><mo>^</mo></mover><mn>1</mn></msub></math> predict the residuals?</p></div>
+  </li>
+  <li>Model <math alttext="r sub i 1 equals f sub 2 of x"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>f</mi><mn>2</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math> ⇒ <math alttext="f hat sub 2 of x"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mn>2</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math> ⇒ <math alttext="f hat of x equals lambda f hat sub 1 of x plus lambda f hat sub 2 of x"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mn>1</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>+</mo><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mn>2</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math></li>
+  <li>Residuals: <math alttext="r sub i 2 equals r sub i 1 minus lambda f hat sub 2 of x"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mn>2</mn></mrow></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>i</mi><mn>1</mn></mrow></msub><mo>−</mo><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mn>2</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math></li>
+</ol>
+
+<p>⋮ (arrows loop back from steps 7 and 8: repeat)</p>
+
+<div class="eq">
+<math display="block" alttext="f hat of x equals the sum from b equals 1 to B of lambda f hat sub b of x">
+  <mrow><mover><mi>f</mi><mo>^</mo></mover><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mi>b</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Possible error in original</span> In steps 6 and 8 the residual for observation <math alttext="i"><mi>i</mi></math> subtracts <math alttext="lambda f hat sub b of x"><mrow><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mi>b</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>. It should be evaluated at that observation, <math alttext="lambda f hat sub b of x sub i"><mrow><mi>λ</mi><msub><mover><mi>f</mi><mo>^</mo></mover><mi>b</mi></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo></mrow></math>.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> Unlike bagging, boosting fits each tree to what the earlier trees missed, so adding trees keeps reducing training error. Here <math alttext="B"><mi>B</mi></math> <em>is</em> a tuning parameter: too large can overfit, and a smaller <math alttext="lambda"><mi>λ</mi></math> needs a larger <math alttext="B"><mi>B</mi></math> (ISL 8.2.3).</p>
+</div>
+
+</main>
+
+<footer>
+  <p>Transcribed from the handwritten notes <em>ML_week_7_day_2.pdf</em> (4 pages). Equations are MathML; figures are inline SVG with title, description, and an expandable long description. Figure numbering continues from Week 7, Day 1. The data in Figure 4 are simulated. Conforms to WCAG 2.2 Level AA.</p>
+</footer>
+</div>
+</body>
+</html>
