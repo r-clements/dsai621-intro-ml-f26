@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Least-Squares Boosting — DSAI 621</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      max-width: 760px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      color: #222;
+      background: #fff;
+      color-scheme: light;
+    }
+    a.back { font-size: 0.9rem; color: #1a5fb4; text-decoration: none; }
+    a.back:hover { text-decoration: underline; }
+    h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+    h2 { font-size: 1.05rem; margin: 1.4rem 0 0.25rem; }
+    p.instructions { color: #555; font-size: 0.95rem; margin-top: 0; }
+    p.a11y-instructions { border-left: 3px solid #1a5fb4; padding-left: 0.75rem; margin-top: 0.5rem; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.75rem 0; }
+    .controls label { font-weight: 600; }
+    .controls input[type=range] { flex: 1 1 220px; min-width: 160px; accent-color: #1a5fb4; }
+    .controls output { font-variant-numeric: tabular-nums; min-width: 7ch; font-weight: 600; }
+    .buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.25rem 0 0.5rem; }
+    button { padding: 0.4rem 0.8rem; font-size: 0.9rem; cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    :focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+    .panel { border: 1px solid #ddd; border-radius: 4px; padding: 0.25rem; }
+    .panel svg { display: block; width: 100%; height: auto; }
+    figure { margin: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.85rem; margin: 0.35rem 0; padding: 0; list-style: none; }
+    .legend li { display: flex; align-items: center; gap: 0.35rem; }
+    .stats { font-size: 0.95rem; margin: 0.5rem 0; font-variant-numeric: tabular-nums; min-height: 2.6em; }
+    .stats .stat { margin-right: 0.5rem; white-space: nowrap; }
+    .stats .stat:not(:last-child)::after { content: " | "; color: #999; font-weight: 400; }
+    .stats .stat-value { font-weight: 600; }
+    .axis text { font-size: 11px; }
+    .axis-label { font-size: 12px; fill: #333; }
+    .scroll { max-height: 18rem; overflow: auto; border: 1px solid #e3e3e3; border-radius: 4px; }
+    table.data { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+    table.data th, table.data td { padding: 0.25rem 0.45rem; text-align: right; border-bottom: 1px solid #e3e3e3; }
+    table.data th:first-child, table.data td:first-child { text-align: left; }
+    table.data thead th { position: sticky; top: 0; background: #f6f6f6; }
+    table.data caption { text-align: left; font-size: 0.85rem; color: #555; caption-side: bottom; padding: 0.4rem; }
+    tr.current th, tr.current td { font-weight: 700; background: #eef3fb; }
+  </style>
+</head>
+<body>
+  <a class="back" href="../../">&larr; All topics</a>
+  <h1>Least-Squares Boosting, One Tree at a Time</h1>
+  <p id="instructions" class="instructions">
+    The lecture's 8 points: x = 1, …, 8 and y = 1, 3, 2, 4, 10, 12, 11, 15. Boosting starts from
+    f̂<sub>0</sub> = 0. Each time you add a tree, a stump (one split) is fitted by least squares to the
+    current residuals r<sub>i</sub> = y<sub>i</sub> − f̂(x<sub>i</sub>), multiplied by the learning
+    rate <strong>λ</strong>, and added to the model (ISL Algorithm 8.2):
+    f̂<sub>b</sub> = f̂<sub>b−1</sub> + λT<sub>b</sub>. Watch three things: the model creeping toward
+    the data in the top plot; the stump chasing whatever residuals are left in the middle plot; and,
+    in the bottom plot, each point's residual shrinking from its outline (before the tree) to its
+    filled bar (after). With λ = 1, the second tree goes after the big residual at x = 8 and drags
+    the left half down as a side effect, and the third tree undoes it. Then lower λ: every tree does
+    only part of its job, so the model gets there in more, smaller steps.
+  </p>
+  <p id="a11y-instructions" class="instructions a11y-instructions">
+    Keyboard and screen reader users: Tab to the λ slider and use the arrow keys to change λ in
+    steps of 0.1. "Add a tree" and "Remove last tree" step the model forward and back, and the
+    "Trees added" slider jumps to any number of trees with the arrow keys. The new tree's split and
+    leaf values and the training RSS are announced in the line below the buttons; the two tables
+    give every point's residual and every tree added so far.
+  </p>
+
+  <div class="controls">
+    <label for="lambda">Learning rate, λ</label>
+    <input type="range" id="lambda" min="0.1" max="1" step="0.1" value="1"
+           aria-describedby="instructions a11y-instructions">
+    <output id="lambda-out" for="lambda">λ = 1.0</output>
+  </div>
+  <div class="controls">
+    <label for="b">Trees added, b</label>
+    <input type="range" id="b" min="0" max="100" step="1" value="0"
+           aria-describedby="instructions a11y-instructions">
+    <output id="b-out" for="b">b = 0</output>
+  </div>
+  <div class="buttons">
+    <button id="add" type="button">Add a tree</button>
+    <button id="add10" type="button">Add 10 trees</button>
+    <button id="remove" type="button">Remove last tree</button>
+    <button id="reset" type="button">Reset</button>
+  </div>
+  <div id="stats" class="stats" aria-live="polite" aria-atomic="true"></div>
+
+  <h2 id="fit-heading">The model after b trees</h2>
+  <ul class="legend" aria-hidden="true">
+    <li><svg width="16" height="12"><circle cx="8" cy="6" r="4" fill="none" stroke="#333" stroke-width="1.4"/></svg>data</li>
+    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#1a5fb4" stroke-width="3"/></svg>model after b trees, f̂<sub>b</sub> (thick)</li>
+    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#c64600" stroke-width="1.6" stroke-dasharray="5 3"/></svg>model one tree earlier, f̂<sub>b−1</sub> (dashed)</li>
+    <li><svg width="16" height="12"><line x1="8" x2="8" y1="0" y2="12" stroke="#888" stroke-width="1.4"/></svg>residual (grey stick)</li>
+  </ul>
+  <figure class="panel"><div id="fit"></div></figure>
+
+  <h2 id="tree-heading">Tree b, fitted to the residuals left by the first b − 1 trees</h2>
+  <ul class="legend" aria-hidden="true">
+    <li><svg width="16" height="12"><circle cx="8" cy="6" r="4" fill="#333"/></svg>residuals before tree b</li>
+    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#1a5fb4" stroke-width="3"/></svg>stump T<sub>b</sub> fitted to them (thick)</li>
+    <li><svg width="30" height="10"><line x1="0" x2="30" y1="5" y2="5" stroke="#c64600" stroke-width="2" stroke-dasharray="5 3"/></svg>λT<sub>b</sub>, what is added (dashed)</li>
+    <li><svg width="16" height="12"><line x1="8" x2="8" y1="0" y2="12" stroke="#777" stroke-dasharray="2 2"/></svg>split (dotted)</li>
+  </ul>
+  <figure class="panel"><div id="tree"></div></figure>
+
+  <h2 id="bars-heading">Each point's residual, before and after tree b</h2>
+  <ul class="legend" aria-hidden="true">
+    <li><svg width="16" height="14"><rect x="2" y="1" width="12" height="12" fill="none" stroke="#333" stroke-dasharray="3 2"/></svg>before tree b (dashed outline)</li>
+    <li><svg width="16" height="14"><rect x="3" y="1" width="10" height="12" fill="#1a5fb4"/></svg>after tree b (filled)</li>
+  </ul>
+  <figure class="panel"><div id="bars"></div></figure>
+
+  <h2 id="points-heading">Every point</h2>
+  <div class="scroll">
+    <table class="data" aria-labelledby="points-heading">
+      <thead><tr>
+        <th scope="col">i</th><th scope="col">x</th><th scope="col">y</th>
+        <th scope="col">f̂<sub>b−1</sub>(x)</th><th scope="col">residual before</th>
+        <th scope="col">λT<sub>b</sub>(x)</th><th scope="col">f̂<sub>b</sub>(x)</th><th scope="col">residual after</th>
+      </tr></thead>
+      <tbody id="point-rows"></tbody>
+    </table>
+  </div>
+
+  <h2 id="history-heading">Every tree added so far</h2>
+  <div class="scroll">
+    <table class="data" aria-labelledby="history-heading">
+      <thead><tr>
+        <th scope="col">Tree b</th><th scope="col">Split</th><th scope="col">Left leaf</th>
+        <th scope="col">Right leaf</th><th scope="col">Training RSS after</th>
+      </tr></thead>
+      <tbody id="history-rows"></tbody>
+      <caption>Leaf values are the stump T<sub>b</sub>'s, the mean residual on each side of the
+        split; the model adds λ times them. The training RSS never goes up: each tree lowers it by
+        (2λ − λ²) times the stump's sum of squared fitted values (Result 2.1 in the notes).</caption>
+    </table>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
