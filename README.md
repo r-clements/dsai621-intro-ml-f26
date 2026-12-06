@@ -1,26 +1,40 @@
 # Introduction to Machine Learning - DSAI 621
 
-## This Week: Week 7 (Mon 11/30 & Thu 12/3)
+## This Week: Week 8 (Mon 12/7 & Thu 12/10)
 
-**Quiz 5 is Monday, 11/30.** It covers **GAMs and decision trees**.
+**Quiz 6 is Monday, 12/7.** It covers **bagging and random forests**.
 
-**Quiz 6 is next Monday, 12/7.** It covers **bagging and random forests**. To prepare:
-- the [Quiz 6 practice problems](problem_sets/Quiz6_practice_problems.pdf) ([solutions](problem_sets/Quiz6_practice_problems_sol.pdf))
-- the notebook [`notebooks/random_forests.ipynb`](notebooks/random_forests.ipynb)
-- the demo [Bagging and Random Forests](https://robertclements.org/dsai621-intro-ml-f26/topics/bagging/)
+**Quiz 7 is Friday, 12/11, and it's optional.** It covers **boosting**. To prepare:
+- the [Quiz 7 practice problems](problem_sets/Quiz7_practice_problems.pdf) ([solutions](problem_sets/Quiz7_practice_problems_sol.pdf))
+- the notebook [`notebooks/boosting.ipynb`](notebooks/boosting.ipynb)
+- the demo [Least-Squares Boosting, One Tree at a Time](https://robertclements.org/dsai621-intro-ml-f26/topics/boosting-least-squares/)
 
-**Topics:** Bagging and random forests.
+**Topics:** Boosting.
 
-**Read:** ISL 8.2.1–8.2.2; ESL 8.7 and 15.1–15.2.
+**Read:** ISL 8.2.3; ESL 10.1 and 10.9–10.12.
 
 **Interactive demos:**
-- [Bagging and Random Forests](https://robertclements.org/dsai621-intro-ml-f26/topics/bagging/)
+- [Least-Squares Boosting, One Tree at a Time](https://robertclements.org/dsai621-intro-ml-f26/topics/boosting-least-squares/)
 - [All demos](https://robertclements.org/dsai621-intro-ml-f26/)
 
-**Notebook:** [`notebooks/random_forests.ipynb`](notebooks/random_forests.ipynb)
+**Notebook:** [`notebooks/boosting.ipynb`](notebooks/boosting.ipynb)
 
 <details>
 <summary>Past weeks</summary>
+
+### Week 7 (Mon 11/30 & Thu 12/3)
+
+**Topics:** Bagging and random forests; random forests and boosting.
+
+**Read:** ISL 8.2.1–8.2.3; ESL 8.7, 10.1 and 15.1–15.2.
+
+- Class notes, Day 1: [handwritten](notes/hand-written/ML_week_7_day_1.pdf) · [accessible HTML](notes/html/ML_week_7_day_1.html)
+- Class notes, Day 2: [handwritten](notes/hand-written/ML_week_7_day_2.pdf) · [accessible HTML](notes/html/ML_week_7_day_2.html)
+- [Quiz 6 practice problems](problem_sets/Quiz6_practice_problems.pdf) ([solutions](problem_sets/Quiz6_practice_problems_sol.pdf))
+- [Bagging activity](problem_sets/bagging-activity.pdf) ([solutions](problem_sets/bagging-activity-solutions.pdf))
+- Notebook: [`notebooks/random_forests.ipynb`](notebooks/random_forests.ipynb)
+- Interactive demo: [Bagging and Random Forests](https://robertclements.org/dsai621-intro-ml-f26/topics/bagging/)
+
 
 ### Week 6 (week of 11/23)
 
