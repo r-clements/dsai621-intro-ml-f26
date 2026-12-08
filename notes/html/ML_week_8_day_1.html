@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boosting and Gradient Boosting — Week 8, Day 1 | DSAI 621</title>
+<meta name="description" content="Accessible class notes on boosting: a worked residual-fitting example, least-squares boosting and its tuning parameters, and gradient boosting with pseudo-residuals, the general algorithm, and loss-specific leaf values.">
+<style>
+  :root {
+    --ink: #1a1a1a;
+    --muted: #4a4a4a;
+    --rule: #c9c9c9;
+    --accent: #0b4f8a;
+    --accent-bg: #eef4fa;
+    --focus: #0b4f8a;
+    --pop: #a4262c;   /* population / true  — 5.9:1 on white */
+    --est: #5b2d8e;   /* estimate / fitted  — 8.5:1 on white */
+    --err: #8a5000;   /* errors / residuals — 5.1:1 on white */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #f2f2f2; --muted: #cfcfcf; --rule: #555;
+      --accent: #8ab8e0; --accent-bg: #182430; --focus: #8ab8e0;
+      --pop: #ff9f99; --est: #cbb0ff; --err: #f0b458;
+    }
+    body { background: #131313; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--ink);
+    background: #fff;
+  }
+  @media (prefers-color-scheme: dark) { body { background: #131313; } }
+  .wrap { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 5rem; }
+  a { color: var(--accent); }
+  a:focus-visible, summary:focus-visible, :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .skip {
+    position: absolute; left: -9999px; top: 0;
+    background: var(--accent); color: #fff;
+    padding: .75rem 1rem; z-index: 10; text-decoration: none;
+  }
+  .skip:focus { left: .5rem; top: .5rem; }
+  h1 { font-size: 1.85rem; line-height: 1.25; margin: 0 0 .25rem; }
+  h2 { font-size: 1.35rem; line-height: 1.3; margin: 2.5rem 0 .5rem;
+       padding-top: .75rem; border-top: 2px solid var(--rule); }
+  h3 { font-size: 1.1rem; margin: 1.75rem 0 .4rem; }
+  p, li { max-width: 42rem; }
+  .lede { color: var(--muted); margin-top: 0; }
+  nav.toc {
+    background: var(--accent-bg); border: 1px solid var(--rule);
+    border-radius: 8px; padding: 1rem 1.25rem; margin: 2rem 0;
+  }
+  nav.toc h2 { font-size: 1.05rem; margin: 0 0 .5rem; border: 0; padding: 0; }
+  nav.toc ol { margin: 0; padding-left: 1.25rem; }
+  nav.toc li { margin: .3rem 0; }
+  nav.toc a { display: inline-block; min-height: 24px; padding: 2px 0; }
+  table { border-collapse: collapse; margin: 1rem 0; width: 100%; }
+  caption { text-align: left; font-weight: 600; padding-bottom: .5rem; }
+  th, td { border: 1px solid var(--rule); padding: .5rem .7rem; text-align: left; }
+  thead th { background: var(--accent-bg); }
+  figure { margin: 1.5rem 0; }
+  figcaption { font-size: .95rem; color: var(--muted); margin-top: .5rem; }
+  svg { max-width: 100%; height: auto; display: block; }
+  details {
+    border: 1px solid var(--rule); border-radius: 6px;
+    padding: .5rem .85rem; margin: .75rem 0; background: var(--accent-bg);
+  }
+  summary { cursor: pointer; font-weight: 600; min-height: 24px; padding: .25rem 0; }
+  details[open] summary { margin-bottom: .5rem; }
+  math { font-size: 1.15em; }
+  math[display="block"] { margin: 1rem 0; overflow-x: auto; overflow-y: hidden; }
+  .eq { margin: 1.25rem 0; }
+  .note {
+    border-left: 4px solid var(--accent); background: var(--accent-bg);
+    padding: .75rem 1rem; margin: 1.25rem 0; border-radius: 0 6px 6px 0;
+  }
+  .note > :first-child { margin-top: 0; }
+  .note > :last-child { margin-bottom: 0; }
+  .tag {
+    display: inline-block; font-size: .8rem; font-weight: 700;
+    letter-spacing: .02em; text-transform: uppercase;
+    border: 1px solid currentColor; border-radius: 4px;
+    padding: 0 .4em; white-space: nowrap;
+  }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 2px solid var(--rule);
+           color: var(--muted); font-size: .95rem; }
+  ol.steps { padding-left: 1.4rem; }
+  ol.steps > li { margin: .75rem 0; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+
+<div class="wrap">
+<header>
+  <p class="lede"><strong>DSAI 621 — Intro to Machine Learning</strong> · Fall 2026 · Week 8, Day 1</p>
+  <h1>Boosting and Gradient Boosting</h1>
+  <p class="lede">Accessible transcription of the handwritten class notes. All equations are marked up in MathML so they can be read by a screen reader, magnified, or rendered in braille. All figures have text descriptions. Annotations written in a second pen colour in the original are reproduced here as labelled callouts, so none of their meaning depends on colour. A few short callouts marked <strong>Commentary</strong> were added in this transcription; they are not in the handwritten notes.</p>
+</header>
+
+<nav class="toc" aria-labelledby="toc-h">
+  <h2 id="toc-h">On this page</h2>
+  <ol>
+    <li><a href="#agenda">Agenda</a></li>
+    <li><a href="#boosting">1. Boosting</a></li>
+    <li><a href="#idea">1.1 Idea</a></li>
+    <li><a href="#ls-boost">1.2 Least squares boosting</a></li>
+    <li><a href="#gb">2. Gradient boosting</a></li>
+    <li><a href="#pseudo">2.1 Pseudo-residuals</a></li>
+    <li><a href="#algorithm">2.2 Algorithm</a></li>
+    <li><a href="#leaves">2.3 Pseudo-residuals and leaves</a></li>
+    <li><a href="#tuning">2.5 Tuning and properties</a></li>
+  </ol>
+</nav>
+
+<main id="main">
+
+<h2 id="agenda">Agenda</h2>
+<ul>
+  <li>Boosting</li>
+</ul>
+
+<h2 id="boosting">1. Boosting</h2>
+
+<h3 id="idea">1.1 Idea</h3>
+
+<p>Fit a sequence of weak models, weighted toward the harder-to-predict observations. For example, with data <math alttext="y, x sub 1, x sub 2, through x sub p"><mrow><mi>y</mi><mo>,</mo><msub><mi>x</mi><mn>1</mn></msub><mo>,</mo><msub><mi>x</mi><mn>2</mn></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>x</mi><mi>p</mi></msub></mrow></math> and <math alttext="y equals 2, 3, 2, 5, 7"><mrow><mi>y</mi><mo>=</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>7</mn></mrow></math>:</p>
+
+<div class="scroll-x" role="region" aria-label="Residual-fitting example table (scrolls sideways on narrow screens)" tabindex="0" style="overflow-x:auto">
+<table>
+  <caption>Each round fits the current residuals; the prediction is the sum of the fitted columns</caption>
+  <thead><tr>
+    <th scope="col"><math alttext="r sub 0"><msub><mi>r</mi><mn>0</mn></msub></math> (= <math alttext="y"><mi>y</mi></math>)</th>
+    <th scope="col"><math alttext="r hat sub 0"><msub><mover><mi>r</mi><mo>^</mo></mover><mn>0</mn></msub></math></th>
+    <th scope="col"><math alttext="r sub 1"><msub><mi>r</mi><mn>1</mn></msub></math></th>
+    <th scope="col"><math alttext="r hat sub 1"><msub><mover><mi>r</mi><mo>^</mo></mover><mn>1</mn></msub></math></th>
+    <th scope="col"><math alttext="r sub 2"><msub><mi>r</mi><mn>2</mn></msub></math></th>
+    <th scope="col"><math alttext="r hat sub 2"><msub><mover><mi>r</mi><mo>^</mo></mover><mn>2</mn></msub></math></th>
+    <th scope="col"><math alttext="y hat"><mover><mi>y</mi><mo>^</mo></mover></math></th>
+  </tr></thead>
+  <tbody>
+    <tr><td>2</td><td>2.5</td><td>−.5</td><td>−.3</td><td>−.2</td><td>−.1</td><td>2.1</td></tr>
+    <tr><td>3</td><td>3.1</td><td>−.1</td><td>−.1</td><td>0</td><td>0</td><td>3</td></tr>
+    <tr><td>2</td><td><strong>4</strong></td><td>−2</td><td>−1</td><td>−1</td><td>−.5</td><td>2.5</td></tr>
+    <tr><td>5</td><td>4.9</td><td>.1</td><td>.2</td><td>−.1</td><td>−.1</td><td>5</td></tr>
+    <tr><td>7</td><td><strong>3</strong></td><td>4</td><td>2</td><td>2</td><td>1</td><td>6</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> In <math alttext="r hat sub 0"><msub><mover><mi>r</mi><mo>^</mo></mover><mn>0</mn></msub></math>, the two poor fits (4 and 3, shown in bold) are circled. The three fitted columns <math alttext="r hat sub 0, r hat sub 1, r hat sub 2"><mrow><msub><mover><mi>r</mi><mo>^</mo></mover><mn>0</mn></msub><mo>,</mo><msub><mover><mi>r</mi><mo>^</mo></mover><mn>1</mn></msub><mo>,</mo><msub><mover><mi>r</mi><mo>^</mo></mover><mn>2</mn></msub></mrow></math> are highlighted and joined by “+” signs: added together, they give <math alttext="y hat"><mover><mi>y</mi><mo>^</mo></mover></math>.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> Each new residual is the old one minus its fit, <math alttext="r sub b equals r sub b minus 1 minus r hat sub b minus 1"><mrow><msub><mi>r</mi><mi>b</mi></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mover><mi>r</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow></math>. Every entry checks out. This example uses no shrinkage (<math alttext="lambda equals 1"><mrow><mi>λ</mi><mo>=</mo><mn>1</mn></mrow></math>); with <math alttext="lambda less than 1"><mrow><mi>λ</mi><mo>&lt;</mo><mn>1</mn></mrow></math>, each fitted column would be scaled by <math alttext="lambda"><mi>λ</mi></math> before it is subtracted.</p>
+</div>
+
+<h3 id="ls-boost">1.2 Least squares boosting</h3>
+
+<ol>
+  <li>Set <math alttext="f hat sub 0 of x equals 0"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mn>0</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><mn>0</mn></mrow></math> and <math alttext="r sub i 0 equals y sub i"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mn>0</mn></mrow></msub><mo>=</mo><msub><mi>y</mi><mi>i</mi></msub></mrow></math> for all <math alttext="i equals 1 through n"><mrow><mi>i</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>n</mi></mrow></math>.</li>
+  <li>For <math alttext="b equals 1 through B"><mrow><mi>b</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>B</mi></mrow></math>:
+    <ol type="a">
+      <li>Fit a tree <math alttext="T sub b"><msub><mi>T</mi><mi>b</mi></msub></math> with <math alttext="d"><mi>d</mi></math> splits to the current residuals <math alttext="r sub i comma b minus 1"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub></math> (the target).</li>
+      <li>Weight the tree: <math alttext="lambda T sub b of x"><mrow><mi>λ</mi><msub><mi>T</mi><mi>b</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>.</li>
+      <li>Update the residuals: <math alttext="r sub i b equals r sub i comma b minus 1 minus lambda T sub b of x sub i"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub><mo>=</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>−</mo><mi>λ</mi><msub><mi>T</mi><mi>b</mi></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo></mrow></math>.</li>
+    </ol>
+  </li>
+  <li>Output <math alttext="f hat of x equals the sum from b equals 1 to B of lambda T sub b of x"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>b</mi><mo>=</mo><mn>1</mn></mrow><mi>B</mi></munderover><mi>λ</mi><msub><mi>T</mi><mi>b</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo></mrow></math>.</li>
+</ol>
+
+<p><strong>Tuning parameters:</strong></p>
+<ul>
+  <li><math alttext="B"><mi>B</mi></math>: # of trees</li>
+  <li><math alttext="lambda"><mi>λ</mi></math>: learning rate (.01, .001)</li>
+  <li><math alttext="d"><mi>d</mi></math>: # of splits</li>
+</ul>
+
+<p>Every step lowers the training RSS. When to stop?</p>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--err)">Annotation</span> <strong>Overfitting!</strong></p>
+</div>
+
+<h2 id="gb">2. Gradient boosting</h2>
+
+<h3 id="pseudo">2.1 Pseudo-residuals</h3>
+
+<p>The loss (e.g. squared error <math alttext="y sub i minus y hat sub i, squared"><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>y</mi><mo>^</mo></mover><mi>i</mi></msub><mo>)</mo></mrow><mn>2</mn></msup></math>) only depends on the training points:</p>
+
+<div class="eq">
+<math display="block" alttext="L of y sub i and f of x sub i equals one half times y sub i minus f of x sub i, squared">
+  <mrow><mi>L</mi><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow><mn>2</mn></msup></mrow>
+</math>
+</div>
+
+<figure>
+<svg viewBox="0 0 620 200" role="img" aria-labelledby="fig1-t fig1-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig1-t">Two loss curves: loss against a parameter beta with its minimum marked, and loss against the fitted value f with the current fit at 6 and the truth at 3</title>
+  <desc id="fig1-d">Left: loss L against a parameter beta, a U-shaped curve with its lowest point marked. Right: loss L against the fitted value f, a parabola whose minimum, zero, is at y equals 3. The current fit f hat equals 6 is marked on the curve to the right of the minimum, with an arrow pointing down the curve toward y equals 3. Beside it: want to move f hat closer to the truth y equals 3.</desc>
+  <line x1="20" y1="150" x2="200" y2="150" stroke="currentColor" stroke-width="2"/><polygon points="200,150 192,146 192,154" fill="currentColor"/><text x="206.0" y="155.0" font-size="15" fill="currentColor" text-anchor="start">β</text><line x1="20" y1="150" x2="20" y2="25" stroke="currentColor" stroke-width="2"/><polygon points="20,25 16,33 24,33" fill="currentColor"/><text x="30.0" y="31.0" font-size="15" fill="currentColor" text-anchor="start">L</text><path d="M32.0,36.0 L33.6,39.7 L35.2,43.3 L36.8,46.8 L38.5,50.3 L40.1,53.6 L41.7,57.0 L43.3,60.2 L44.9,63.3 L46.5,66.4 L48.2,69.4 L49.8,72.3 L51.4,75.2 L53.0,78.0 L54.6,80.7 L56.2,83.3 L57.9,85.9 L59.5,88.3 L61.1,90.7 L62.7,93.1 L64.3,95.3 L65.9,97.5 L67.6,99.6 L69.2,101.6 L70.8,103.6 L72.4,105.5 L74.0,107.3 L75.6,109.0 L77.3,110.6 L78.9,112.2 L80.5,113.7 L82.1,115.1 L83.7,116.5 L85.3,117.8 L86.9,119.0 L88.6,120.1 L90.2,121.2 L91.8,122.1 L93.4,123.0 L95.0,123.9 L96.6,124.6 L98.3,125.3 L99.9,125.9 L101.5,126.4 L103.1,126.9 L104.7,127.2 L106.3,127.5 L108.0,127.8 L109.6,127.9 L111.2,128.0 L112.8,128.0 L114.4,127.9 L116.0,127.8 L117.7,127.5 L119.3,127.2 L120.9,126.9 L122.5,126.4 L124.1,125.9 L125.7,125.3 L127.4,124.6 L129.0,123.9 L130.6,123.0 L132.2,122.1 L133.8,121.2 L135.4,120.1 L137.1,119.0 L138.7,117.8 L140.3,116.5 L141.9,115.1 L143.5,113.7 L145.1,112.2 L146.7,110.6 L148.4,109.0 L150.0,107.3 L151.6,105.5 L153.2,103.6 L154.8,101.6 L156.4,99.6 L158.1,97.5 L159.7,95.3 L161.3,93.1 L162.9,90.7 L164.5,88.3 L166.1,85.9 L167.8,83.3 L169.4,80.7 L171.0,78.0 L172.6,75.2 L174.2,72.3 L175.8,69.4 L177.5,66.4 L179.1,63.3 L180.7,60.2 L182.3,57.0 L183.9,53.6 L185.5,50.3 L187.2,46.8 L188.8,43.3 L190.4,39.7 L192.0,36.0" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="112" cy="128.0" r="5" fill="var(--accent)"/><line x1="250" y1="150" x2="480" y2="150" stroke="currentColor" stroke-width="2"/><polygon points="480,150 472,146 472,154" fill="currentColor"/><text x="486.0" y="155.0" font-size="15" fill="currentColor" text-anchor="start">f</text><line x1="250" y1="150" x2="250" y2="25" stroke="currentColor" stroke-width="2"/><polygon points="250,25 246,33 254,33" fill="currentColor"/><text x="260.0" y="31.0" font-size="15" fill="currentColor" text-anchor="start">L</text><path d="M252.8,107.0 L253.8,108.1 L254.9,109.2 L256.0,110.3 L257.1,111.3 L258.2,112.4 L259.2,113.4 L260.3,114.4 L261.4,115.4 L262.5,116.4 L263.6,117.4 L264.6,118.3 L265.7,119.3 L266.8,120.2 L267.9,121.1 L269.0,122.0 L270.1,122.9 L271.1,123.8 L272.2,124.6 L273.3,125.5 L274.4,126.3 L275.5,127.1 L276.5,127.9 L277.6,128.7 L278.7,129.5 L279.8,130.2 L280.9,131.0 L282.0,131.7 L283.0,132.4 L284.1,133.1 L285.2,133.8 L286.3,134.5 L287.4,135.1 L288.4,135.8 L289.5,136.4 L290.6,137.0 L291.7,137.6 L292.8,138.2 L293.9,138.8 L294.9,139.3 L296.0,139.9 L297.1,140.4 L298.2,140.9 L299.3,141.4 L300.3,141.9 L301.4,142.4 L302.5,142.9 L303.6,143.3 L304.7,143.7 L305.8,144.1 L306.8,144.5 L307.9,144.9 L309.0,145.3 L310.1,145.7 L311.2,146.0 L312.2,146.3 L313.3,146.7 L314.4,147.0 L315.5,147.2 L316.6,147.5 L317.6,147.8 L318.7,148.0 L319.8,148.3 L320.9,148.5 L322.0,148.7 L323.1,148.9 L324.1,149.0 L325.2,149.2 L326.3,149.3 L327.4,149.5 L328.5,149.6 L329.5,149.7 L330.6,149.8 L331.7,149.8 L332.8,149.9 L333.9,149.9 L335.0,150.0 L336.0,150.0 L337.1,150.0 L338.2,150.0 L339.3,150.0 L340.4,149.9 L341.4,149.9 L342.5,149.8 L343.6,149.7 L344.7,149.6 L345.8,149.5 L346.9,149.4 L347.9,149.2 L349.0,149.1 L350.1,148.9 L351.2,148.7 L352.3,148.5 L353.3,148.3 L354.4,148.1 L355.5,147.9 L356.6,147.6 L357.7,147.3 L358.8,147.0 L359.8,146.8 L360.9,146.4 L362.0,146.1 L363.1,145.8 L364.2,145.4 L365.2,145.1 L366.3,144.7 L367.4,144.3 L368.5,143.9 L369.6,143.4 L370.7,143.0 L371.7,142.5 L372.8,142.1 L373.9,141.6 L375.0,141.1 L376.1,140.6 L377.1,140.1 L378.2,139.5 L379.3,139.0 L380.4,138.4 L381.5,137.8 L382.5,137.2 L383.6,136.6 L384.7,136.0 L385.8,135.3 L386.9,134.7 L388.0,134.0 L389.0,133.3 L390.1,132.6 L391.2,131.9 L392.3,131.2 L393.4,130.5 L394.4,129.7 L395.5,128.9 L396.6,128.2 L397.7,127.4 L398.8,126.6 L399.9,125.7 L400.9,124.9 L402.0,124.0 L403.1,123.2 L404.2,122.3 L405.3,121.4 L406.3,120.5 L407.4,119.6 L408.5,118.6 L409.6,117.7 L410.7,116.7 L411.8,115.7 L412.8,114.7 L413.9,113.7 L415.0,112.7 L416.1,111.6 L417.2,110.6 L418.2,109.5 L419.3,108.4 L420.4,107.3 L421.5,106.2 L422.6,105.1 L423.7,104.0 L424.7,102.8 L425.8,101.6 L426.9,100.5 L428.0,99.3 L429.1,98.1 L430.1,96.8 L431.2,95.6 L432.3,94.3 L433.4,93.1 L434.5,91.8 L435.6,90.5 L436.6,89.2 L437.7,87.9 L438.8,86.5 L439.9,85.2 L441.0,83.8 L442.0,82.4 L443.1,81.0 L444.2,79.6 L445.3,78.2 L446.4,76.8 L447.4,75.3 L448.5,73.8 L449.6,72.4 L450.7,70.9 L451.8,69.4 L452.9,67.8 L453.9,66.3 L455.0,64.7 L456.1,63.2 L457.2,61.6 L458.3,60.0 L459.3,58.4 L460.4,56.8 L461.5,55.1 L462.6,53.5 L463.7,51.8 L464.8,50.1 L465.8,48.4 L466.9,46.7 L468.0,45.0" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="336.8" y1="145" x2="336.8" y2="155" stroke="var(--accent)" stroke-width="2.5"/><text x="336.8" y="172.0" font-size="13" fill="var(--accent)" text-anchor="middle">y = 3</text><line x1="415.5" y1="145" x2="415.5" y2="155" stroke="var(--pop)" stroke-width="2.5"/><text x="415.5" y="172.0" font-size="13" fill="var(--pop)" text-anchor="middle">f̂ = 6</text><circle cx="415.5" cy="112.2" r="4.5" fill="var(--pop)"/><line x1="415.5" y1="112.2" x2="391.9" y2="131.5" stroke="var(--pop)" stroke-width="2.2"/><polygon points="391.9,131.5 396.1,123.5 400.5,129.0" fill="var(--pop)"/><text x="500.0" y="60.0" font-size="13" fill="var(--pop)" text-anchor="start">want to move</text><text x="500.0" y="76.0" font-size="13" fill="var(--pop)" text-anchor="start">f̂ closer to the</text><text x="500.0" y="92.0" font-size="13" fill="var(--pop)" text-anchor="start">truth y = 3</text>
+</svg>
+<figcaption>Figure 1. Left: loss against a parameter <math alttext="beta"><mi>β</mi></math>, with its minimum marked. Right: loss against the fitted value <math alttext="f"><mi>f</mi></math>, with the truth <math alttext="y equals 3"><mrow><mi>y</mi><mo>=</mo><mn>3</mn></mrow></math> and the current fit <math alttext="f hat equals 6"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>=</mo><mn>6</mn></mrow></math>.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 1</summary>
+  <p>Left: loss <math alttext="L"><mi>L</mi></math> against a parameter <math alttext="beta"><mi>β</mi></math>, a U-shaped curve with its lowest point marked. Right: loss <math alttext="L"><mi>L</mi></math> against the fitted value <math alttext="f"><mi>f</mi></math>, a parabola whose minimum, zero, is at <math alttext="y equals 3"><mrow><mi>y</mi><mo>=</mo><mn>3</mn></mrow></math>. The current fit <math alttext="f hat equals 6"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>=</mo><mn>6</mn></mrow></math> is marked on the curve to the right of the minimum, with an arrow pointing down the curve toward 3.</p>
+</details>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> Want to move <math alttext="f hat"><mover><mi>f</mi><mo>^</mo></mover></math> closer to the truth <math alttext="y equals 3"><mrow><mi>y</mi><mo>=</mo><mn>3</mn></mrow></math>.</p>
+</div>
+
+<div class="eq">
+<math display="block" alttext="bold f equals the column f of x sub 1, f of x sub 2, through f of x sub n; L of bold f equals the sum from i equals 1 to n of L of y sub i and f of x sub i">
+  <mrow><mi mathvariant="bold">f</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mi>f</mi><mo>(</mo><msub><mi>x</mi><mn>1</mn></msub><mo>)</mo></mtd></mtr><mtr><mtd><mi>f</mi><mo>(</mo><msub><mi>x</mi><mn>2</mn></msub><mo>)</mo></mtd></mtr><mtr><mtd><mo>⋮</mo></mtd></mtr><mtr><mtd><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>n</mi></msub><mo>)</mo></mtd></mtr></mtable><mo>)</mo></mrow><mspace width="2em"></mspace><mi>L</mi><mo>(</mo><mi mathvariant="bold">f</mi><mo>)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><mi>L</mi><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow>
+</math>
+</div>
+
+<figure>
+<svg viewBox="0 0 620 215" role="img" aria-labelledby="fig2-t fig2-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig2-t">Three loss curves for n equals 3 observations, each with its own truth and current fit, and the pseudo-residual y minus f hat below each</title>
+  <desc id="fig2-d">Three parabolas side by side, one per observation. First: minimum at y equals 3, current fit f hat equals 6 to its right, arrow pointing down and left; below, y minus f hat equals minus 3. Second: minimum at y equals 5, current fit f hat equals 1 to its left, arrow pointing down and right; below, 4. Third: minimum at y equals 2, current fit f hat equals 3 just to its right; below, minus 1.</desc>
+  <line x1="20" y1="150" x2="190" y2="150" stroke="currentColor" stroke-width="2"/><polygon points="190,150 182,146 182,154" fill="currentColor"/><text x="196.0" y="155.0" font-size="15" fill="currentColor" text-anchor="start">f</text><line x1="20" y1="150" x2="20" y2="25" stroke="currentColor" stroke-width="2"/><polygon points="20,25 16,33 24,33" fill="currentColor"/><text x="30.0" y="31.0" font-size="15" fill="currentColor" text-anchor="start">L</text><path d="M24.2,107.0 L25.0,108.1 L25.8,109.2 L26.6,110.3 L27.3,111.3 L28.1,112.4 L28.9,113.4 L29.7,114.4 L30.4,115.4 L31.2,116.4 L32.0,117.4 L32.7,118.3 L33.5,119.3 L34.3,120.2 L35.1,121.1 L35.8,122.0 L36.6,122.9 L37.4,123.8 L38.2,124.6 L38.9,125.5 L39.7,126.3 L40.5,127.1 L41.2,127.9 L42.0,128.7 L42.8,129.5 L43.6,130.2 L44.3,131.0 L45.1,131.7 L45.9,132.4 L46.7,133.1 L47.4,133.8 L48.2,134.5 L49.0,135.1 L49.7,135.8 L50.5,136.4 L51.3,137.0 L52.1,137.6 L52.8,138.2 L53.6,138.8 L54.4,139.3 L55.2,139.9 L55.9,140.4 L56.7,140.9 L57.5,141.4 L58.2,141.9 L59.0,142.4 L59.8,142.9 L60.6,143.3 L61.3,143.7 L62.1,144.1 L62.9,144.5 L63.7,144.9 L64.4,145.3 L65.2,145.7 L66.0,146.0 L66.7,146.3 L67.5,146.7 L68.3,147.0 L69.1,147.2 L69.8,147.5 L70.6,147.8 L71.4,148.0 L72.2,148.3 L72.9,148.5 L73.7,148.7 L74.5,148.9 L75.2,149.0 L76.0,149.2 L76.8,149.3 L77.6,149.5 L78.3,149.6 L79.1,149.7 L79.9,149.8 L80.7,149.8 L81.4,149.9 L82.2,149.9 L83.0,150.0 L83.7,150.0 L84.5,150.0 L85.3,150.0 L86.1,150.0 L86.8,149.9 L87.6,149.9 L88.4,149.8 L89.1,149.7 L89.9,149.6 L90.7,149.5 L91.5,149.4 L92.2,149.2 L93.0,149.1 L93.8,148.9 L94.6,148.7 L95.3,148.5 L96.1,148.3 L96.9,148.1 L97.6,147.9 L98.4,147.6 L99.2,147.3 L100.0,147.0 L100.7,146.8 L101.5,146.4 L102.3,146.1 L103.1,145.8 L103.8,145.4 L104.6,145.1 L105.4,144.7 L106.1,144.3 L106.9,143.9 L107.7,143.4 L108.5,143.0 L109.2,142.5 L110.0,142.1 L110.8,141.6 L111.6,141.1 L112.3,140.6 L113.1,140.1 L113.9,139.5 L114.6,139.0 L115.4,138.4 L116.2,137.8 L117.0,137.2 L117.7,136.6 L118.5,136.0 L119.3,135.3 L120.1,134.7 L120.8,134.0 L121.6,133.3 L122.4,132.6 L123.1,131.9 L123.9,131.2 L124.7,130.5 L125.5,129.7 L126.2,128.9 L127.0,128.2 L127.8,127.4 L128.6,126.6 L129.3,125.7 L130.1,124.9 L130.9,124.0 L131.6,123.2 L132.4,122.3 L133.2,121.4 L134.0,120.5 L134.7,119.6 L135.5,118.6 L136.3,117.7 L137.1,116.7 L137.8,115.7 L138.6,114.7 L139.4,113.7 L140.1,112.7 L140.9,111.6 L141.7,110.6 L142.5,109.5 L143.2,108.4 L144.0,107.3 L144.8,106.2 L145.6,105.1 L146.3,104.0 L147.1,102.8 L147.9,101.6 L148.6,100.5 L149.4,99.3 L150.2,98.1 L151.0,96.8 L151.7,95.6 L152.5,94.3 L153.3,93.1 L154.0,91.8 L154.8,90.5 L155.6,89.2 L156.4,87.9 L157.1,86.5 L157.9,85.2 L158.7,83.8 L159.5,82.4 L160.2,81.0 L161.0,79.6 L161.8,78.2 L162.5,76.8 L163.3,75.3 L164.1,73.8 L164.9,72.4 L165.6,70.9 L166.4,69.4 L167.2,67.8 L168.0,66.3 L168.7,64.7 L169.5,63.2 L170.3,61.6 L171.0,60.0 L171.8,58.4 L172.6,56.8 L173.4,55.1 L174.1,53.5 L174.9,51.8 L175.7,50.1 L176.5,48.4 L177.2,46.7 L178.0,45.0" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="84.2" y1="145" x2="84.2" y2="155" stroke="var(--accent)" stroke-width="2.5"/><text x="84.2" y="172.0" font-size="13" fill="var(--accent)" text-anchor="middle">y = 3</text><line x1="140.5" y1="145" x2="140.5" y2="155" stroke="var(--pop)" stroke-width="2.5"/><text x="140.5" y="172.0" font-size="13" fill="var(--pop)" text-anchor="middle">f̂ = 6</text><circle cx="140.5" cy="112.2" r="4.5" fill="var(--pop)"/><line x1="140.5" y1="112.2" x2="123.6" y2="131.5" stroke="var(--pop)" stroke-width="2.2"/><polygon points="123.6,131.5 126.4,122.9 131.7,127.5" fill="var(--pop)"/><text x="105.0" y="205.0" font-size="15" fill="var(--pop)" text-anchor="middle" font-weight="700">y − f̂ = −3</text><line x1="225" y1="150" x2="395" y2="150" stroke="currentColor" stroke-width="2"/><polygon points="395,150 387,146 387,154" fill="currentColor"/><text x="401.0" y="155.0" font-size="15" fill="currentColor" text-anchor="start">f</text><line x1="225" y1="150" x2="225" y2="25" stroke="currentColor" stroke-width="2"/><polygon points="225,25 221,33 229,33" fill="currentColor"/><text x="235.0" y="31.0" font-size="15" fill="currentColor" text-anchor="start">L</text><path d="M229.2,36.4 L230.0,38.2 L230.8,40.0 L231.6,41.8 L232.3,43.5 L233.1,45.3 L233.9,47.0 L234.7,48.7 L235.4,50.4 L236.2,52.1 L237.0,53.7 L237.7,55.4 L238.5,57.0 L239.3,58.6 L240.1,60.2 L240.8,61.8 L241.6,63.4 L242.4,65.0 L243.2,66.5 L243.9,68.1 L244.7,69.6 L245.5,71.1 L246.2,72.6 L247.0,74.1 L247.8,75.5 L248.6,77.0 L249.3,78.4 L250.1,79.8 L250.9,81.2 L251.7,82.6 L252.4,84.0 L253.2,85.4 L254.0,86.7 L254.7,88.1 L255.5,89.4 L256.3,90.7 L257.1,92.0 L257.8,93.3 L258.6,94.5 L259.4,95.8 L260.2,97.0 L260.9,98.2 L261.7,99.4 L262.5,100.6 L263.2,101.8 L264.0,103.0 L264.8,104.1 L265.6,105.3 L266.3,106.4 L267.1,107.5 L267.9,108.6 L268.7,109.7 L269.4,110.7 L270.2,111.8 L271.0,112.8 L271.7,113.9 L272.5,114.9 L273.3,115.9 L274.1,116.8 L274.8,117.8 L275.6,118.8 L276.4,119.7 L277.2,120.6 L277.9,121.5 L278.7,122.4 L279.5,123.3 L280.2,124.2 L281.0,125.0 L281.8,125.8 L282.6,126.7 L283.3,127.5 L284.1,128.3 L284.9,129.1 L285.7,129.8 L286.4,130.6 L287.2,131.3 L288.0,132.0 L288.7,132.7 L289.5,133.4 L290.3,134.1 L291.1,134.8 L291.8,135.4 L292.6,136.1 L293.4,136.7 L294.1,137.3 L294.9,137.9 L295.7,138.5 L296.5,139.0 L297.2,139.6 L298.0,140.1 L298.8,140.7 L299.6,141.2 L300.3,141.7 L301.1,142.1 L301.9,142.6 L302.6,143.1 L303.4,143.5 L304.2,143.9 L305.0,144.3 L305.7,144.7 L306.5,145.1 L307.3,145.5 L308.1,145.8 L308.8,146.2 L309.6,146.5 L310.4,146.8 L311.1,147.1 L311.9,147.4 L312.7,147.6 L313.5,147.9 L314.2,148.1 L315.0,148.4 L315.8,148.6 L316.6,148.8 L317.3,148.9 L318.1,149.1 L318.9,149.3 L319.6,149.4 L320.4,149.5 L321.2,149.6 L322.0,149.7 L322.7,149.8 L323.5,149.9 L324.3,149.9 L325.1,150.0 L325.8,150.0 L326.6,150.0 L327.4,150.0 L328.1,150.0 L328.9,149.9 L329.7,149.9 L330.5,149.8 L331.2,149.8 L332.0,149.7 L332.8,149.6 L333.6,149.4 L334.3,149.3 L335.1,149.2 L335.9,149.0 L336.6,148.8 L337.4,148.6 L338.2,148.4 L339.0,148.2 L339.7,148.0 L340.5,147.7 L341.3,147.5 L342.1,147.2 L342.8,146.9 L343.6,146.6 L344.4,146.3 L345.1,146.0 L345.9,145.6 L346.7,145.3 L347.5,144.9 L348.2,144.5 L349.0,144.1 L349.8,143.7 L350.6,143.2 L351.3,142.8 L352.1,142.3 L352.9,141.9 L353.6,141.4 L354.4,140.9 L355.2,140.3 L356.0,139.8 L356.7,139.3 L357.5,138.7 L358.3,138.1 L359.0,137.5 L359.8,136.9 L360.6,136.3 L361.4,135.7 L362.1,135.0 L362.9,134.4 L363.7,133.7 L364.5,133.0 L365.2,132.3 L366.0,131.6 L366.8,130.9 L367.5,130.1 L368.3,129.4 L369.1,128.6 L369.9,127.8 L370.6,127.0 L371.4,126.2 L372.2,125.3 L373.0,124.5 L373.7,123.6 L374.5,122.8 L375.3,121.9 L376.0,121.0 L376.8,120.1 L377.6,119.1 L378.4,118.2 L379.1,117.2 L379.9,116.2 L380.7,115.3 L381.5,114.2 L382.2,113.2 L383.0,112.2" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="326.8" y1="145" x2="326.8" y2="155" stroke="var(--accent)" stroke-width="2.5"/><text x="326.8" y="172.0" font-size="13" fill="var(--accent)" text-anchor="middle">y = 5</text><line x1="251.8" y1="145" x2="251.8" y2="155" stroke="var(--pop)" stroke-width="2.5"/><text x="251.8" y="172.0" font-size="13" fill="var(--pop)" text-anchor="middle">f̂ = 1</text><circle cx="251.8" cy="82.8" r="4.5" fill="var(--pop)"/><line x1="251.8" y1="82.8" x2="268.6" y2="109.6" stroke="var(--pop)" stroke-width="2.2"/><polygon points="268.6,109.6 261.2,104.5 267.2,100.8" fill="var(--pop)"/><text x="310.0" y="205.0" font-size="15" fill="var(--pop)" text-anchor="middle" font-weight="700">y − f̂ = 4</text><line x1="430" y1="150" x2="600" y2="150" stroke="currentColor" stroke-width="2"/><polygon points="600,150 592,146 592,154" fill="currentColor"/><text x="606.0" y="155.0" font-size="15" fill="currentColor" text-anchor="start">f</text><line x1="430" y1="150" x2="430" y2="25" stroke="currentColor" stroke-width="2"/><polygon points="430,25 426,33 434,33" fill="currentColor"/><text x="440.0" y="31.0" font-size="15" fill="currentColor" text-anchor="start">L</text><path d="M434.2,135.9 L435.0,136.4 L435.8,136.9 L436.6,137.4 L437.3,137.9 L438.1,138.4 L438.9,138.9 L439.7,139.3 L440.4,139.8 L441.2,140.2 L442.0,140.7 L442.7,141.1 L443.5,141.5 L444.3,141.9 L445.1,142.3 L445.8,142.7 L446.6,143.1 L447.4,143.4 L448.2,143.8 L448.9,144.1 L449.7,144.5 L450.5,144.8 L451.2,145.1 L452.0,145.4 L452.8,145.7 L453.6,146.0 L454.3,146.3 L455.1,146.6 L455.9,146.8 L456.7,147.1 L457.4,147.3 L458.2,147.5 L459.0,147.7 L459.7,147.9 L460.5,148.1 L461.3,148.3 L462.1,148.5 L462.8,148.7 L463.6,148.8 L464.4,149.0 L465.2,149.1 L465.9,149.2 L466.7,149.4 L467.5,149.5 L468.2,149.6 L469.0,149.7 L469.8,149.7 L470.6,149.8 L471.3,149.9 L472.1,149.9 L472.9,149.9 L473.7,150.0 L474.4,150.0 L475.2,150.0 L476.0,150.0 L476.7,150.0 L477.5,150.0 L478.3,149.9 L479.1,149.9 L479.8,149.8 L480.6,149.8 L481.4,149.7 L482.2,149.6 L482.9,149.5 L483.7,149.4 L484.5,149.3 L485.2,149.2 L486.0,149.1 L486.8,148.9 L487.6,148.8 L488.3,148.6 L489.1,148.5 L489.9,148.3 L490.7,148.1 L491.4,147.9 L492.2,147.7 L493.0,147.5 L493.7,147.2 L494.5,147.0 L495.3,146.8 L496.1,146.5 L496.8,146.2 L497.6,145.9 L498.4,145.7 L499.1,145.4 L499.9,145.1 L500.7,144.7 L501.5,144.4 L502.2,144.1 L503.0,143.7 L503.8,143.4 L504.6,143.0 L505.3,142.6 L506.1,142.2 L506.9,141.8 L507.6,141.4 L508.4,141.0 L509.2,140.6 L510.0,140.1 L510.7,139.7 L511.5,139.2 L512.3,138.8 L513.1,138.3 L513.8,137.8 L514.6,137.3 L515.4,136.8 L516.1,136.3 L516.9,135.8 L517.7,135.2 L518.5,134.7 L519.2,134.1 L520.0,133.6 L520.8,133.0 L521.6,132.4 L522.3,131.8 L523.1,131.2 L523.9,130.6 L524.6,130.0 L525.4,129.3 L526.2,128.7 L527.0,128.0 L527.7,127.4 L528.5,126.7 L529.3,126.0 L530.1,125.3 L530.8,124.6 L531.6,123.9 L532.4,123.2 L533.1,122.4 L533.9,121.7 L534.7,120.9 L535.5,120.2 L536.2,119.4 L537.0,118.6 L537.8,117.8 L538.6,117.0 L539.3,116.2 L540.1,115.4 L540.9,114.5 L541.6,113.7 L542.4,112.9 L543.2,112.0 L544.0,111.1 L544.7,110.2 L545.5,109.3 L546.3,108.4 L547.1,107.5 L547.8,106.6 L548.6,105.7 L549.4,104.7 L550.1,103.8 L550.9,102.8 L551.7,101.8 L552.5,100.9 L553.2,99.9 L554.0,98.9 L554.8,97.9 L555.6,96.8 L556.3,95.8 L557.1,94.8 L557.9,93.7 L558.6,92.7 L559.4,91.6 L560.2,90.5 L561.0,89.4 L561.7,88.3 L562.5,87.2 L563.3,86.1 L564.0,84.9 L564.8,83.8 L565.6,82.7 L566.4,81.5 L567.1,80.3 L567.9,79.1 L568.7,78.0 L569.5,76.8 L570.2,75.6 L571.0,74.3 L571.8,73.1 L572.5,71.9 L573.3,70.6 L574.1,69.4 L574.9,68.1 L575.6,66.8 L576.4,65.5 L577.2,64.2 L578.0,62.9 L578.7,61.6 L579.5,60.3 L580.3,58.9 L581.0,57.6 L581.8,56.2 L582.6,54.9 L583.4,53.5 L584.1,52.1 L584.9,50.7 L585.7,49.3 L586.5,47.9 L587.2,46.4 L588.0,45.0" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="475.5" y1="145" x2="475.5" y2="155" stroke="var(--accent)" stroke-width="2.5"/><text x="475.5" y="172.0" font-size="13" fill="var(--accent)" text-anchor="middle">y = 2</text><line x1="494.2" y1="145" x2="494.2" y2="155" stroke="var(--pop)" stroke-width="2.5"/><text x="494.2" y="188.0" font-size="13" fill="var(--pop)" text-anchor="middle">f̂ = 3</text><circle cx="494.2" cy="147.1" r="4.5" fill="var(--pop)"/><line x1="494.2" y1="147.1" x2="477.4" y2="150.0" stroke="var(--pop)" stroke-width="2.2"/><polygon points="477.4,150.0 485.0,145.1 486.1,152.0" fill="var(--pop)"/><text x="515.0" y="205.0" font-size="15" fill="var(--pop)" text-anchor="middle" font-weight="700">y − f̂ = −1</text>
+</svg>
+<figcaption>Figure 2. With <math alttext="n equals 3"><mrow><mi>n</mi><mo>=</mo><mn>3</mn></mrow></math>, one loss curve per observation. Each arrow points downhill, toward that observation’s <math alttext="y"><mi>y</mi></math>, and the value below each panel is <math alttext="y minus f hat"><mrow><mi>y</mi><mo>−</mo><mover><mi>f</mi><mo>^</mo></mover></mrow></math>.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 2</summary>
+  <p>Three parabolas side by side. First: minimum at <math alttext="y equals 3"><mrow><mi>y</mi><mo>=</mo><mn>3</mn></mrow></math>, current fit <math alttext="f hat equals 6"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>=</mo><mn>6</mn></mrow></math> to its right, arrow pointing down and left; below it, −3. Second: minimum at <math alttext="y equals 5"><mrow><mi>y</mi><mo>=</mo><mn>5</mn></mrow></math>, current fit <math alttext="f hat equals 1"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>=</mo><mn>1</mn></mrow></math> to its left, arrow pointing down and right; below it, 4. Third: minimum at <math alttext="y equals 2"><mrow><mi>y</mi><mo>=</mo><mn>2</mn></mrow></math>, current fit <math alttext="f hat equals 3"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>=</mo><mn>3</mn></mrow></math> just to its right; below it, −1.</p>
+</details>
+
+<p>Worked under the middle panel:</p>
+
+<div class="eq">
+<math display="block" alttext="minus the partial derivative with respect to f of one half y sub i minus f of x sub i squared, equals minus, minus y sub i minus f of x sub i, equals y sub i minus f of x sub i, which equals 4">
+  <mtable columnalign="left">
+    <mtr><mtd><mrow><mo>−</mo><mfrac><mo>∂</mo><mrow><mo>∂</mo><mi>f</mi></mrow></mfrac><mrow><mo>[</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><msup><mrow><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow><mn>2</mn></msup><mo>]</mo></mrow></mrow></mtd></mtr>
+    <mtr><mtd><mrow><mo>=</mo><mo>−</mo><mrow><mo>[</mo><mo>−</mo><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo><mo>]</mo></mrow></mrow></mtd></mtr>
+    <mtr><mtd><mrow><mo>=</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>=</mo><mn>4</mn></mrow></mtd></mtr>
+  </mtable>
+</math>
+</div>
+
+<p><strong>Pseudo-residuals:</strong></p>
+
+<div class="eq">
+<math display="block" alttext="r sub i b equals minus, the partial derivative of L of y sub i and f of x sub i with respect to f of x sub i, evaluated at f equals f hat sub b minus 1">
+  <mrow><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub><mo>=</mo><mo>−</mo><msub><mrow><mo>[</mo><mfrac><mrow><mo>∂</mo><mi>L</mi><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow><mrow><mo>∂</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo></mrow></mfrac><mo>]</mo></mrow><mrow><mi>f</mi><mo>=</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow></msub></mrow>
+</math>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Annotation</span> The minus sign is there to go in the correct direction. The gradient is evaluated at the previous fitted tree.</p>
+</div>
+
+<h3 id="algorithm">2.2 Algorithm</h3>
+
+<ol>
+  <li>Set <math alttext="f hat sub 0 of x equals the argmin over gamma of the sum from i equals 1 to n of L of y sub i and gamma"><mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mn>0</mn></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><munder><mrow><mi>arg</mi><mo>⁡</mo><mi>min</mi></mrow><mi>γ</mi></munder><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><mi>L</mi><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><mi>γ</mi><mo>)</mo></mrow></math>, the best constant.</li>
+  <li>For <math alttext="b equals 1 through B"><mrow><mi>b</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>B</mi></mrow></math>:
+    <ol type="a">
+      <li>Pseudo-residuals: <math alttext="r sub i b equals minus, the partial derivative of L of y sub i and f of x sub i with respect to f of x sub i, evaluated at f equals f hat sub b minus 1"><mrow><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub><mo>=</mo><mo>−</mo><msub><mrow><mo>[</mo><mfrac><mrow><mo>∂</mo><mi>L</mi><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow><mrow><mo>∂</mo><mi>f</mi><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo></mrow></mfrac><mo>]</mo></mrow><mrow><mi>f</mi><mo>=</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow></msub></mrow></math>
+        <div class="note"><p><span class="tag" style="color:var(--err)">Annotation</span> An arrow to <math alttext="r sub i b"><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub></math> is labelled <strong>continuous</strong>.</p></div>
+      </li>
+      <li>Fit <strong>regression trees</strong> with <math alttext="d"><mi>d</mi></math> splits on <math alttext="r sub i b"><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub></math> using <strong>least squares</strong>, giving <math alttext="J equals d plus 1"><mrow><mi>J</mi><mo>=</mo><mi>d</mi><mo>+</mo><mn>1</mn></mrow></math> leaves: <math alttext="R sub m b, m equals 1 through J"><mrow><msub><mi>R</mi><mrow><mi>m</mi><mi>b</mi></mrow></msub><mo>,</mo><mspace width="0.5em"></mspace><mi>m</mi><mo>=</mo><mn>1</mn><mo>,</mo><mo>…</mo><mo>,</mo><mi>J</mi></mrow></math>.</li>
+      <li>In each leaf, find the best constant <strong>under the original loss</strong>:
+        <div class="eq">
+        <math display="block" alttext="gamma sub m b equals the argmin over gamma of the sum over x sub i in R sub m b of L of y sub i and f hat sub b minus 1 of x sub i plus gamma">
+          <mrow><msub><mi>γ</mi><mrow><mi>m</mi><mi>b</mi></mrow></msub><mo>=</mo><munder><mrow><mi>arg</mi><mo>⁡</mo><mi>min</mi></mrow><mi>γ</mi></munder><munder><mo>∑</mo><mrow><msub><mi>x</mi><mi>i</mi></msub><mo>∈</mo><msub><mi>R</mi><mrow><mi>m</mi><mi>b</mi></mrow></msub></mrow></munder><mi>L</mi><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>,</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>+</mo><mi>γ</mi><mo>)</mo></mrow>
+        </math>
+        </div>
+      </li>
+      <li>Update:
+        <div class="eq">
+        <math display="block" alttext="f hat sub b of x equals f hat sub b minus 1 of x plus lambda times the sum from m equals 1 to J of gamma sub m b times the indicator that x is in R sub m b">
+          <mrow><msub><mover><mi>f</mi><mo>^</mo></mover><mi>b</mi></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>=</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><mi>x</mi><mo>)</mo><mo>+</mo><mi>λ</mi><munderover><mo>∑</mo><mrow><mi>m</mi><mo>=</mo><mn>1</mn></mrow><mi>J</mi></munderover><msub><mi>γ</mi><mrow><mi>m</mi><mi>b</mi></mrow></msub><mn>1</mn><mo>(</mo><mi>x</mi><mo>∈</mo><msub><mi>R</mi><mrow><mi>m</mi><mi>b</mi></mrow></msub><mo>)</mo></mrow>
+        </math>
+        </div>
+        <div class="note"><p><span class="tag" style="color:var(--pop)">Annotation</span> The sum is just <math alttext="lambda gamma"><mrow><mi>λ</mi><mi>γ</mi></mrow></math> for the <math alttext="x"><mi>x</mi></math>’s in the leaf node.</p></div>
+      </li>
+    </ol>
+  </li>
+  <li>Output <math alttext="f hat equals f hat sub B"><mrow><mover><mi>f</mi><mo>^</mo></mover><mo>=</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mi>B</mi></msub></mrow></math>.</li>
+</ol>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Transcription note</span> “Regression trees”, “least squares” and “under the original loss” are highlighted in the original. Beside step 3 there is a small tree sketch, with an arrow to one leaf labelled “avg of pseudo-residuals”.</p>
+</div>
+
+<h3 id="leaves">2.3 Pseudo-residuals and leaves</h3>
+
+<div class="scroll-x" role="region" aria-label="Loss functions table (scrolls sideways on narrow screens)" tabindex="0" style="overflow-x:auto">
+<table>
+  <caption>Starting value, pseudo-residuals and leaf values for each loss</caption>
+  <thead><tr><th scope="col"><math alttext="L of y and f"><mrow><mi>L</mi><mo>(</mo><mi>y</mi><mo>,</mo><mi>f</mi><mo>)</mo></mrow></math></th><th scope="col"><math alttext="f hat sub 0"><msub><mover><mi>f</mi><mo>^</mo></mover><mn>0</mn></msub></math></th><th scope="col"><math alttext="r sub i b"><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub></math></th><th scope="col">Leaf values <math alttext="gamma sub m b"><msub><mi>γ</mi><mrow><mi>m</mi><mi>b</mi></mrow></msub></math></th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><math alttext="one half y minus f squared"><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><msup><mrow><mo>(</mo><mi>y</mi><mo>−</mo><mi>f</mi><mo>)</mo></mrow><mn>2</mn></msup></mrow></math></th><td><math alttext="y bar"><mover><mi>y</mi><mo>¯</mo></mover></math></td><td><math alttext="y sub i minus f hat sub b minus 1 of x sub i"><mrow><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo></mrow></math></td><td>mean of <math alttext="r sub i b"><msub><mi>r</mi><mrow><mi>i</mi><mi>b</mi></mrow></msub></math></td></tr>
+    <tr><th scope="row"><math alttext="the absolute value of y minus f"><mrow><mo>|</mo><mi>y</mi><mo>−</mo><mi>f</mi><mo>|</mo></mrow></math></th><td>median(<math alttext="y"><mi>y</mi></math>)</td><td><math alttext="sign of y sub i minus f hat sub b minus 1 of x sub i"><mrow><mtext>sign</mtext><mo>(</mo><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo><mo>)</mo></mrow></math></td><td>median of <math alttext="y sub i minus f hat sub b minus 1 of x sub i"><mrow><msub><mi>y</mi><mi>i</mi></msub><mo>−</mo><msub><mover><mi>f</mi><mo>^</mo></mover><mrow><mi>b</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>(</mo><msub><mi>x</mi><mi>i</mi></msub><mo>)</mo></mrow></math></td></tr>
+    <tr><th scope="row"><math alttext="y in 0, 1"><mrow><mi>y</mi><mo>∈</mo><mo>{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>}</mo></mrow></math>, deviance</th><td>(blank)</td><td>(blank)</td><td>(blank)</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Transcription note</span> The third row is started in the original (“<math alttext="y in 0, 1"><mrow><mi>y</mi><mo>∈</mo><mo>{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>}</mo></mrow></math>, Deviance, <math alttext="f"><mi>f</mi></math>”) but its entries are left blank.</p>
+</div>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--accent)">Commentary</span> For squared error the pseudo-residual is the ordinary residual, so least squares boosting (1.2) is gradient boosting with that loss. For absolute loss each point pushes by only ±1, however far off it is (Figure 3), so outliers don’t dominate (ESL 10.10, Table 10.2).</p>
+</div>
+
+<figure>
+<svg viewBox="0 0 320 200" role="img" aria-labelledby="fig3-t fig3-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig3-t">Absolute loss against f: a V shape with its point at y, and the current fit f hat to the right with an arrow down the slope</title>
+  <desc id="fig3-d">Loss L against f is a V with its point, zero, at y. The current fit f hat is to the right of y, marked on the right arm of the V, with an arrow pointing down the arm toward y. The slope is the same everywhere on each arm.</desc>
+  <line x1="20" y1="150" x2="300" y2="150" stroke="currentColor" stroke-width="2"/><polygon points="300,150 292,146 292,154" fill="currentColor"/><text x="306.0" y="155.0" font-size="15" fill="currentColor" text-anchor="start">f</text><line x1="20" y1="150" x2="20" y2="25" stroke="currentColor" stroke-width="2"/><polygon points="20,25 16,33 24,33" fill="currentColor"/><text x="30.0" y="31.0" font-size="15" fill="currentColor" text-anchor="start">L</text><path d="M21.5,82.8 L22.8,83.7 L24.2,84.5 L25.5,85.4 L26.9,86.3 L28.2,87.1 L29.5,88.0 L30.9,88.9 L32.2,89.7 L33.6,90.6 L34.9,91.5 L36.2,92.3 L37.6,93.2 L38.9,94.0 L40.2,94.9 L41.6,95.8 L42.9,96.6 L44.3,97.5 L45.6,98.4 L46.9,99.2 L48.3,100.1 L49.6,101.0 L51.0,101.8 L52.3,102.7 L53.6,103.6 L55.0,104.4 L56.3,105.3 L57.7,106.2 L59.0,107.0 L60.3,107.9 L61.7,108.8 L63.0,109.6 L64.4,110.5 L65.7,111.4 L67.0,112.2 L68.4,113.1 L69.7,114.0 L71.1,114.8 L72.4,115.7 L73.7,116.5 L75.1,117.4 L76.4,118.3 L77.7,119.1 L79.1,120.0 L80.4,120.9 L81.8,121.7 L83.1,122.6 L84.4,123.5 L85.8,124.3 L87.1,125.2 L88.5,126.1 L89.8,126.9 L91.1,127.8 L92.5,128.7 L93.8,129.5 L95.2,130.4 L96.5,131.3 L97.8,132.1 L99.2,133.0 L100.5,133.9 L101.9,134.7 L103.2,135.6 L104.5,136.5 L105.9,137.3 L107.2,138.2 L108.5,139.0 L109.9,139.9 L111.2,140.8 L112.6,141.6 L113.9,142.5 L115.2,143.4 L116.6,144.2 L117.9,145.1 L119.3,146.0 L120.6,146.8 L121.9,147.7 L123.3,148.6 L124.6,149.4 L126.0,149.7 L127.3,148.8 L128.6,148.0 L130.0,147.1 L131.3,146.2 L132.7,145.4 L134.0,144.5 L135.3,143.6 L136.7,142.8 L138.0,141.9 L139.3,141.1 L140.7,140.2 L142.0,139.3 L143.4,138.5 L144.7,137.6 L146.0,136.7 L147.4,135.9 L148.7,135.0 L150.1,134.1 L151.4,133.3 L152.7,132.4 L154.1,131.5 L155.4,130.7 L156.8,129.8 L158.1,128.9 L159.4,128.1 L160.8,127.2 L162.1,126.3 L163.5,125.5 L164.8,124.6 L166.1,123.7 L167.5,122.9 L168.8,122.0 L170.2,121.1 L171.5,120.3 L172.8,119.4 L174.2,118.6 L175.5,117.7 L176.8,116.8 L178.2,116.0 L179.5,115.1 L180.9,114.2 L182.2,113.4 L183.5,112.5 L184.9,111.6 L186.2,110.8 L187.6,109.9 L188.9,109.0 L190.2,108.2 L191.6,107.3 L192.9,106.4 L194.3,105.6 L195.6,104.7 L196.9,103.8 L198.3,103.0 L199.6,102.1 L201.0,101.2 L202.3,100.4 L203.6,99.5 L205.0,98.7 L206.3,97.8 L207.6,96.9 L209.0,96.1 L210.3,95.2 L211.7,94.3 L213.0,93.5 L214.3,92.6 L215.7,91.7 L217.0,90.9 L218.4,90.0 L219.7,89.1 L221.0,88.3 L222.4,87.4 L223.7,86.5 L225.1,85.7 L226.4,84.8 L227.7,83.9 L229.1,83.1 L230.4,82.2 L231.8,81.3 L233.1,80.5 L234.4,79.6 L235.8,78.7 L237.1,77.9 L238.4,77.0 L239.8,76.2 L241.1,75.3 L242.5,74.4 L243.8,73.6 L245.1,72.7 L246.5,71.8 L247.8,71.0 L249.2,70.1 L250.5,69.2 L251.8,68.4 L253.2,67.5 L254.5,66.6 L255.9,65.8 L257.2,64.9 L258.5,64.0 L259.9,63.2 L261.2,62.3 L262.6,61.4 L263.9,60.6 L265.2,59.7 L266.6,58.8 L267.9,58.0 L269.3,57.1 L270.6,56.2 L271.9,55.4 L273.3,54.5 L274.6,53.7 L275.9,52.8 L277.3,51.9 L278.6,51.1 L280.0,50.2 L281.3,49.3 L282.6,48.5 L284.0,47.6 L285.3,46.7 L286.7,45.9 L288.0,45.0" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="125.5" y1="145" x2="125.5" y2="155" stroke="var(--accent)" stroke-width="2.5"/><text x="125.5" y="172.0" font-size="13" fill="var(--accent)" text-anchor="middle">y</text><line x1="206.8" y1="145" x2="206.8" y2="155" stroke="var(--pop)" stroke-width="2.5"/><text x="206.8" y="172.0" font-size="13" fill="var(--pop)" text-anchor="middle">f̂</text><circle cx="206.8" cy="97.5" r="4.5" fill="var(--pop)"/><line x1="206.8" y1="97.5" x2="177.5" y2="116.4" stroke="var(--pop)" stroke-width="2.2"/><polygon points="177.5,116.4 182.6,109.0 186.4,114.8" fill="var(--pop)"/>
+</svg>
+<figcaption>Figure 3. Absolute loss against <math alttext="f"><mi>f</mi></math>: a V with its point at <math alttext="y"><mi>y</mi></math>. The current fit <math alttext="f hat"><mover><mi>f</mi><mo>^</mo></mover></math> is to the right, with an arrow down the slope.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 3</summary>
+  <p>Loss <math alttext="L"><mi>L</mi></math> against <math alttext="f"><mi>f</mi></math> is a V with its point, zero, at <math alttext="y"><mi>y</mi></math>. The current fit <math alttext="f hat"><mover><mi>f</mi><mo>^</mo></mover></math> is to the right of <math alttext="y"><mi>y</mi></math>, marked on the right arm of the V, with an arrow pointing down the arm toward <math alttext="y"><mi>y</mi></math>. The slope is the same everywhere on each arm.</p>
+</details>
+
+<h3 id="tuning">2.5 Tuning and properties</h3>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--pop)">Transcription note</span> The original numbers this section 2.5; there is no 2.4.</p>
+</div>
+
+<ul>
+  <li><math alttext="d"><mi>d</mi></math>: # of splits</li>
+  <li><math alttext="B"><mi>B</mi></math>: # of trees</li>
+  <li><math alttext="lambda"><mi>λ</mi></math>: shrinkage</li>
+</ul>
+
+<div class="note">
+  <p><span class="tag" style="color:var(--err)">Annotation</span> Beside <math alttext="B"><mi>B</mi></math>: <strong>overfitting</strong>.</p>
+</div>
+
+<table>
+  <caption>Effect of each tuning parameter</caption>
+  <thead><tr><th scope="col">As…</th><th scope="col">Bias</th><th scope="col">Variance</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><math alttext="lambda"><mi>λ</mi></math> ↘</th><td>↗</td><td>↘</td></tr>
+    <tr><th scope="row"><math alttext="B"><mi>B</mi></math> ↗</th><td>↘</td><td>↗</td></tr>
+    <tr><th scope="row"><math alttext="d"><mi>d</mi></math> ↗</th><td>↘</td><td>↗</td></tr>
+  </tbody>
+</table>
+
+<p>Larger <math alttext="d"><mi>d</mi></math> ↳ finds interactions.</p>
+
+<figure>
+<svg viewBox="0 0 220 165" role="img" aria-labelledby="fig4-t fig4-d" xmlns="http://www.w3.org/2000/svg">
+  <title id="fig4-t">A tree with two splits: the root splits on ft squared, and its left child splits on loc</title>
+  <desc id="fig4-d">A root node labelled ft squared with two children. The right child is a leaf; the left child, labelled loc, splits again into two leaves.</desc>
+  <line x1="110" y1="40" x2="70" y2="95" stroke="currentColor" stroke-width="2"/><line x1="110" y1="40" x2="150" y2="95" stroke="currentColor" stroke-width="2"/><line x1="70" y1="95" x2="35" y2="150" stroke="currentColor" stroke-width="2"/><line x1="70" y1="95" x2="100" y2="150" stroke="currentColor" stroke-width="2"/><circle cx="110" cy="40" r="5" fill="currentColor"/><circle cx="70" cy="95" r="5" fill="currentColor"/><circle cx="150" cy="95" r="5" fill="currentColor"/><circle cx="35" cy="150" r="5" fill="currentColor"/><circle cx="100" cy="150" r="5" fill="currentColor"/><text x="120.0" y="28.0" font-size="15" fill="currentColor" text-anchor="start">ft<tspan baseline-shift="super" font-size="10">2</tspan></text><text x="58.0" y="88.0" font-size="15" fill="currentColor" text-anchor="end">loc</text>
+</svg>
+<figcaption>Figure 4. A tree with <math alttext="d equals 2"><mrow><mi>d</mi><mo>=</mo><mn>2</mn></mrow></math> splits on two variables, ft² and then loc, can capture an interaction between them.</figcaption>
+</figure>
+<details>
+  <summary>Long description of Figure 4</summary>
+  <p>A root node labelled ft² with two children. The right child is a leaf; the left child, labelled loc, splits again into two leaves.</p>
+</details>
+
+</main>
+
+<footer>
+  <p>Transcribed from the handwritten notes <em>ML_week_8_day_1.pdf</em> (6 pages). Equations are MathML; figures are inline SVG with title, description, and an expandable long description. Conforms to WCAG 2.2 Level AA.</p>
+</footer>
+</div>
+</body>
+</html>
